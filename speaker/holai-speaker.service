@@ -1,0 +1,17 @@
+[Unit]
+Description=holai smart speaker bridge (wake word -> POST /voice)
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/.venv/bin/python -m holai_speaker --config __DIR__/config.yaml
+Restart=always
+RestartSec=5
+# APA102 LEDs need gpio/spi access; audio comes from the alsa group
+SupplementaryGroups=audio gpio spi
+
+[Install]
+WantedBy=multi-user.target

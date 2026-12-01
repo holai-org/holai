@@ -1,0 +1,46 @@
+# obsidian-mcp-server sidecar for the "obsidian" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the service joins the holai network. The core then reaches it as
+# http://obsidian-mcp:3010 (the plugin's default MCP URL for Docker).
+#
+# The obsidian REPO server in this container forwards every call to the
+# Obsidian DESKTOP APP on the user's machine, which must run the
+# "Local REST API with MCP" community plugin. Its HTTPS port (27124) is
+# always on; the self-signed certificate is accepted because
+# OBSIDIAN_VERIFY_SSL stays false (default). Set the same API key on both
+# sides: holai dashboard → Env variables → OBSIDIAN_API_KEY.
+#
+# From inside the compose network the app on the Docker HOST is
+# https://host.docker.internal:27124 (extra_hosts below makes that resolve;
+# on plain Linux add --add-host, or swap OBSIDIAN_BASE_URL to the PC's LAN
+# address when Obsidian runs on another machine).
+#
+# Bare-metal cores do not need this service: the plugin spawns the vendored
+# obsidian-mcp-server (node >= 24) as a stdio child instead.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  obsidian-mcp:
+    # the prebuilt image runs on Bun — no node-version constraint here
+    image: ghcr.io/cyanheads/obsidian-mcp-server:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      - OBSIDIAN_API_KEY=${OBSIDIAN_API_KEY:-}
+      - OBSIDIAN_BASE_URL=${OBSIDIAN_BASE_URL:-https://host.docker.internal:27124}
+      - OBSIDIAN_VERIFY_SSL=${OBSIDIAN_VERIFY_SSL:-false}
+      - MCP_TRANSPORT_TYPE=http
+      - MCP_HTTP_PORT=3010
+      - MCP_SESSION_MODE=stateful
+      - MCP_LOG_LEVEL=info
+    ports:
+      - "127.0.0.1:3010:3010"   # handy for simple MCP clients (Claude Desktop, scripts)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

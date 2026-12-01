@@ -1,0 +1,14 @@
+holai is de telefoonclient voor de holai slimme-huis-kern (zelf gehost, jouw data blijft van jou).
+
+Houd de knop vast, spreek een commando, en je huis antwoordt met een gegenereerde stem: licht, scènes, camera's, weer, muziek, herinneringen. Het zware werk (spraakherkenning, taalmodel, stemsynthese) gebeurt op JOUW server, nooit in de cloud — de client stuurt niets ergens heen behalve naar je eigen huis.
+
+Hoogtepunten:
+• Spraakcommando's met ingedruktgehouden knop en gesproken antwoord
+• Huisdashboard met live apparaat-widgets, camerabeelden en scènes
+• Detecties en belangrijke gebeurtenissen komen als echte meldingen binnen (alarmen wecken zelfs een vergrendelde telefoon)
+• Gesprekken blijven per huis op het apparaat — er wordt niets geüpload
+• Toegang op afstand via je eigen hub met end-to-end versleuteling (QR-koppeling, de hub ziet de platte tekst nooit)
+• Webdashboard-tabblad voor de beheerschermen
+• Interface in het Duits, Engels, Frans, Nederlands, Pools, Russisch en Spaans
+
+De client heeft een draaiende holai-instantie nodig (documentatie op holai.org).

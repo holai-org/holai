@@ -1,0 +1,14 @@
+holai ist der Smartphone-Client für die holai Smart-Home-Zentrale (selbst gehostet, alle Daten bleiben deins).
+
+Knopf drücken, sprechen, und das Haus antwortet mit generierter Stimme: Lichter, Szenen, Kameras, Wetter, Musik, Erinnerungen. Die Rechenlast (Spracherkennung, Sprachmodell, Stimmerzeugung) liegt auf DEINEM Server, nie in der Cloud — der Client schickt nichts irgendwohin außer nach Hause.
+
+Highlights:
+• Sprechbefehle per Knopfdruck mit gesprochener Antwort
+• Haus-Dashboard mit Live-Geräte-Widgets, Kamerabildern und Szenen
+• Erkennungen und wichtige Ereignisse kommen als echte Benachrichtigungen an (Alarme wecken auch das gesperrte Telefon)
+• Gespräche bleiben pro Haus auf dem Gerät — nichts wird hochgeladen
+• Fernzugriff über den eigenen Hub mit Ende-zu-Ende-Verschlüsselung (QR-Kopplung, der Hub sieht den Klartext nie)
+• Web-Dashboard-Tab für die Admin-Ansichten
+• Oberfläche auf Deutsch, Englisch, Spanisch, Französisch, Niederländisch, Polnisch und Russisch
+
+Der Client braucht eine laufende holai-Instanz (Doku auf holai.org).

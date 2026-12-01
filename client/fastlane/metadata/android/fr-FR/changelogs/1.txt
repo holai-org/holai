@@ -1,0 +1,1 @@
+Première version publique : voix au bouton maintenu, tableau de bord avec widgets et caméras, notifications d'événements, accès distant chiffré via votre hub.

@@ -1,0 +1,52 @@
+# holai — optional GPU override.
+#
+# Attached automatically by the installer when an NVIDIA GPU is detected:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml   (written to .env)
+# Enable manually with:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml docker compose up -d
+#
+# Requires the NVIDIA Container Toolkit (Linux) or Docker Desktop with GPU
+# support (Windows). The STT image itself is chosen via STT_IMAGE in .env
+# (…:latest-cuda). Piper TTS stays CPU by design (tiny model, no GPU benefit).
+# On machines WITHOUT the nvidia runtime this file must NOT be attached —
+# `docker compose` would refuse to create the reservations.
+
+services:
+  stt:
+    # faster-whisper inference on CUDA — several times faster than the CPU image.
+    # On a SMALL GPU (< ~6 GB) free the VRAM for ollama instead: either drop this
+    # whole `stt:` block from the override (STT falls back to the cpu image) or
+    # uncomment the env lines below — whisper on CPU still answers in ~1-2 s,
+    # leaving ollama the whole video memory (no model-loading stalls).
+    # environment:
+    #   WHISPER__INFERENCE_DEVICE: cpu
+    #   WHISPER__COMPUTE_TYPE: int8
+    #   # keep the whisper model resident too (default: unloaded after 300 s idle)
+    #   STT_MODEL_TTL: -1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  ollama:
+    # optional local LLM (profile "llm") — GPU offloads the token generation
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  cameras-worker:
+    # ultralytics (YOLO) picks CUDA up automatically — ~5-10x faster detection
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

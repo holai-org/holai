@@ -1,0 +1,11 @@
+{
+  "name": "@holai/plugin-obsidian",
+  "version": "1.0.0",
+  "description": "Obsidian vault knowledge base for the holai agent: obsidian-mcp-server bridge, direct-file fallback, git-versioned vault inside the plugin data dir.",
+  "keywords": ["holai-plugin", "obsidian", "mcp", "knowledge-base"],
+  "main": "index.js",
+  "dependencies": {
+    "isomorphic-git": "^1.44.8",
+    "obsidian-mcp-server": "^3.7.2"
+  }
+}

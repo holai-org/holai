@@ -1,0 +1,1 @@
+Primera versión pública: voz a botón pulsado, panel del hogar con widgets y cámaras, notificaciones de eventos y acceso remoto cifrado vía tu propio hub.

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>holai — Ollama (internal LLM)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  body { background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+  p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 640px; }
+  code { font-size: 11.5px; background: hsl(240 6% 92%); padding: 1px 5px; border-radius: 5px; }
+  code { background: hsl(240 6% 18%); }
+  button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+  button.act { border-color: hsl(240 6% 30%); }
+  button.act.primary { background: hsl(240 5% 12%); color: white; border-color: transparent; }
+  button.act.primary { background: hsl(0 0% 95%); color: black; }
+  button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+  input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; font-size: 13px; }
+  input, select { border-color: hsl(240 6% 28%); }
+  input { width: 100%; }
+  label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+  .panel { border: 1px solid hsl(240 6% 88%); border-radius: 12px; padding: 14px 16px; max-width: 760px; }
+  .panel { border-color: hsl(240 6% 26%); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .row .grow { flex: 1; min-width: 180px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+  li:hover { background: hsl(240 6% 94%); }
+  li:hover { background: hsl(240 6% 20%); }
+  .muted { opacity: 0.6; font-size: 12.5px; }
+  #log { font: 11.5px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; min-height: 18px; margin-top: 8px; }
+
+  /* the dashboard's common theme switch: html.light restores the white palette */
+  html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light code { background: hsl(240 6% 92%); }
+  html.light button.act, html.light a.act { border-color: hsl(240 6% 78%); }
+  html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+  html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 80%); }
+  html.light .panel { border-color: hsl(240 6% 88%); }
+  html.light li:hover { background: hsl(240 6% 94%); }
+  html.light #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light .banner { background: hsl(35 95% 95%); }
+  html.light .ok { color: hsl(140 65% 32%); }
+</style>
+</head>
+<body>
+<h1 data-i18n="TITLE">Ollama — the assistant's internal LLM</h1>
+<p class="hint" data-i18n="HINT">
+  Every request that no tool matches ("what is the weather?", small talk) is
+  answered by a locally running Ollama model. Default: qwen3:1.7b (≈1.4 GB
+  download). Any other ollama.com tag works — the suggested ones are chosen to
+  fit small machines.
+</p>
+
+<div class="panel">
+  <h2 data-i18n="H_SERVER">Server</h2>
+  <div id="server" class="muted"></div>
+  <button class="act" id="refresh" data-i18n="BTN_REFRESH">Refresh</button>
+
+  <h2 data-i18n="H_DEFAULT_MODEL">Default model</h2>
+  <div class="row">
+    <div class="grow">
+      <label class="lbl" for="modelSel" data-i18n="LBL_MODEL">Model for future answers</label>
+      <select id="modelSel"></select>
+      <label class="lbl" for="modelCustom" data-i18n="LBL_MODEL_CUSTOM">…or any other ollama tag</label>
+      <input id="modelCustom" data-i18n-ph="PH_CUSTOM" placeholder="e.g. phi3.5:latest" />
+    </div>
+    <button class="act primary" id="apply" data-i18n="BTN_APPLY">Apply (installs if missing)</button>
+  </div>
+
+  <h2 data-i18n="H_INSTALL">Install a model</h2>
+  <div class="row">
+    <div class="grow"><input id="installName" data-i18n-ph="PH_INSTALL" placeholder="model tag, e.g. gemma3:1b" /></div>
+    <button class="act" id="install" data-i18n="BTN_DOWNLOAD">Download</button>
+  </div>
+  <div id="progress" class="muted"></div>
+
+  <h2 data-i18n="H_MODELS">Installed models</h2>
+  <ul id="models"></ul>
+
+  <h2 data-i18n="H_TRY">Try it</h2>
+  <div class="row">
+    <div class="grow"><input id="ask" data-i18n-ph="PH_ASK" placeholder="e.g. скажи, какая погода" /></div>
+    <button class="act" id="askBtn" data-i18n="BTN_ASK">Ask</button>
+  </div>
+  <div id="sessionLine" class="muted"></div>
+  <div id="log"></div>
+</div>
+
+<script src="/plugins-i18n.js"></script>
+<script>
+  const BASE = '/api/v1/plugins/ollama';
+  const TOKEN_KEY = 'holai_token';
+  const t = (k, v) => window.holaiT.t(k, v);
+  const headers = () => ({ authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`, 'content-type': 'application/json' });
+  const $ = (id) => document.getElementById(id);
+  const log = (t) => { $('log').textContent += (t + '\n'); };
+
+  async function call(path, opts = {}) {
+    const res = await fetch(BASE + path, { ...opts, headers: headers() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.status);
+    return data;
+  }
+
+  async function load() {
+    try {
+      const st = await call('/status');
+      $('server').textContent = st.server
+        ? t('SERVER_CONNECTED', { url: st.server.url }) + (st.server.error ? ` (${st.server.error})` : '')
+        : (st.hint || t('NO_SERVER'));
+      $('progress').textContent = st.pulling?.length ? `⬇ ${t('DOWNLOADING', { models: st.pulling.join(', ') })}` : '';
+      const names = Array.from(new Set([...(st.suggested || []), ...(st.server?.models || []).map((m) => m.name)]));
+      const sel = $('modelSel');
+      sel.innerHTML = '';
+      for (const n of names) {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = n + (n === st.default ? `  ${t('TAG_DEFAULT')}` : '');
+        sel.appendChild(o);
+      }
+      const list = $('models');
+      list.innerHTML = '';
+      for (const m of (st.server?.models || [])) {
+        const li = document.createElement('li');
+        const name = document.createElement('b');
+        name.textContent = m.name;
+        const size = document.createElement('span');
+        size.className = 'muted';
+        size.textContent = `${(m.size / 1e9).toFixed(1)} GB`;
+        const use = document.createElement('button');
+        use.className = 'act';
+        use.textContent = t('BTN_SET_DEFAULT');
+        use.onclick = () => call('/default', { method: 'PUT', body: JSON.stringify({ model: m.name }) }).then(load).catch((e) => log(e.message));
+        li.append(name, size, use);
+        if (m.name === st.default) {
+          const tag = document.createElement('span');
+          tag.className = 'muted'; tag.textContent = t('TAG_DEFAULT');
+          li.append(tag);
+        }
+        list.appendChild(li);
+      }
+      if (!list.children.length) list.innerHTML = `<li class="muted">${t('NO_MODELS')}</li>`;
+    } catch (err) {
+      $('server').textContent = `${t('SERVER_ERROR', { error: err.message })}`;
+    }
+  }
+
+  $('refresh').onclick = load;
+  $('apply').onclick = async () => {
+    const model = ($('modelCustom').value || $('modelSel').value || '').trim();
+    if (!model) return log(t('MSG_PICK'));
+    try { await call('/default', { method: 'PUT', body: JSON.stringify({ model }) }); log(`${t('MSG_DEFAULT_NOW', { model })}`); load(); }
+    catch (e) { log(e.message); }
+  };
+  $('install').onclick = async () => {
+    const model = $('installName').value.trim();
+    if (!model) return log(t('MSG_TYPE_TAG'));
+    try { await call('/model', { method: 'POST', body: JSON.stringify({ model }) }); log(t('MSG_DOWNLOAD_STARTED', { model })); }
+    catch (e) { log(e.message); }
+  };
+  $('askBtn').onclick = async () => {
+    const text = $('ask').value.trim();
+    if (!text) return;
+    $('log').textContent = t('MSG_ASKING');
+    try {
+      const out = await call('/chat', { method: 'POST', body: JSON.stringify({ text }) });
+      $('log').textContent = out.reply ? `${out.reply}\n[${t('MODEL_LABEL')}: ${out.model}]` : t('MSG_NO_REPLY');
+      loadSession();
+    } catch (e) { $('log').textContent = t('MSG_ERROR', { error: e.message }); }
+  };
+
+  /** the current user's memory: which persona + how much history is stored */
+  async function loadSession() {
+    try {
+      const s = await call('/session');
+      $('sessionLine').textContent = `👤 ${s.profileName || 'default'} · ${s.turns} ${t('SESSION_TURNS')} · ${Math.round(s.historyChars / 1024)} KB / ${Math.round(s.budget / 1024)} KB`;
+    } catch { $('sessionLine').textContent = ''; }
+  }
+  loadSession();
+
+  window.addEventListener('holaiT:lang', () => { load(); loadSession(); });
+  holaiT.ready.then(() => { load(); loadSession(); });
+  setInterval(load, 7000);
+</script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

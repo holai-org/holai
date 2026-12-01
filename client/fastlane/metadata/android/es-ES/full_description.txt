@@ -1,0 +1,14 @@
+holai es el cliente móvil para el núcleo de hogar digital holai (autoalojado, tus datos son tuyos).
+
+Mantén pulsado el botón, habla, y tu casa responde con voz generada: luces, escenas, cámaras, tiempo, música, recordatorios. El trabajo pesado (reconocimiento de voz, modelo de lenguaje, síntesis de voz) ocurre en TU servidor, nunca en la nube: el cliente no envía nada a ningún sitio salvo a tu casa.
+
+Destacados:
+• Comandos de voz manteniendo pulsado, con respuesta hablada
+• Panel del hogar con widgets de dispositivos en vivo, cámaras y escenas
+• Detecciones y eventos importantes llegan como notificaciones reales (las alarmas despiertan incluso un teléfono bloqueado)
+• Las conversaciones se guardan por casa en el dispositivo: no se sube nada
+• Acceso remoto a través de tu propio hub con cifrado de extremo a extremo (vinculación por QR, el hub nunca ve el texto claro)
+• Pestaña de panel web para las vistas de administración
+• Interfaz en inglés, alemán, español, francés, neerlandés, polaco y ruso
+
+El cliente necesita una instancia holai en marcha (documentación en holai.org).

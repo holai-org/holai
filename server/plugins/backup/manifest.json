@@ -1,0 +1,57 @@
+{
+  "name": "backup",
+  "version": "1.0.0",
+  "description": "Disaster-recovery backups of the whole home configuration: one zip of the SQLite db, which holds everything (users, settings, env variables, every plugin's state), restoring this home on a fresh instance. Backups run on a schedule (after every settings change, daily or weekly — daily by default), are kept locally (last 3) and are uploaded to Google Drive by default (FTP and S3 as additional destinations). Restoring uploads a zip, asks for a confirmation that the current settings will be wiped, keeps an automatic safety copy so the apply can be undone with one press.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "status",
+          "run"
+        ],
+        "description": "'status' shows the schedule, destinations and the last backups; 'run' creates a backup now (schedule vs 'daily', retention 3 — the same values as on the admin page)"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Backup & restore",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "backup:read",
+      "backup:write"
+    ],
+    "minRole": "admin"
+  },
+  "control": {
+    "actions": [
+      "run"
+    ],
+    "description": "runs a home backup"
+  },
+  "widgets": [
+    {
+      "id": "backup-status",
+      "title": "Last backup",
+      "entry": "widgets/backup-status.html",
+      "size": [
+        1,
+        1
+      ],
+      "min": [
+        1,
+        1
+      ],
+      "max": [
+        2,
+        1
+      ]
+    }
+  ]
+}

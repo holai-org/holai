@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>holai — Tuya</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    details > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 14px 0 6px; user-select: none; }
+    details > summary::marker { color: hsl(240 6% 60%); }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 720px; }
+    code { font-size: 11.5px; background: hsl(240 6% 18%); padding: 1px 5px; border-radius: 5px; }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); margin-left: auto; }
+    input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 28%); background: transparent; color: inherit; font-size: 13px; width: 100%; }
+    /* explicit option colors — UA popups render white-on-white on the dark theme otherwise */
+    select option, select optgroup { background: hsl(240 6% 14%); color: hsl(0 0% 90%); }
+    select option:checked { background: hsl(240 6% 20%); color: hsl(0 0% 98%); }
+    .panel + .panel { margin-top: 12px; }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .panel { border: 1px solid hsl(240 6% 26%); border-radius: 12px; padding: 14px 16px; max-width: 780px; }
+    .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 200px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+    li:hover { background: hsl(240 6% 20%); }
+    .muted { opacity: 0.6; font-size: 12.5px; }
+    .st { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid hsl(240 6% 40%); white-space: nowrap; }
+    .st.on { color: hsl(140 65% 60%); border-color: hsl(140 65% 35%); }
+    .st.off { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    .dpv { font-size: 11.5px; opacity: 0.75; }
+    .banner { padding: 12px 16px; margin: 10px 0 14px; border-radius: 10px; background: hsl(35 90% 20%); max-width: 780px; font-size: 13px; white-space: pre-wrap; }
+    .banner:empty { display: none; }
+    .banner.err { background: hsl(0 70% 22%); }
+    [hidden] { display: none !important; }
+    #qrImg svg { display: block; max-width: 180px; height: auto; }
+    .muted:empty { display: none; }
+    #log { font: 11.5px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; min-height: 18px; margin-top: 8px; }
+    .chk { display: inline-flex; gap: 5px; align-items: center; font-size: 12.5px; opacity: 0.8; cursor: pointer; user-select: none; white-space: nowrap; }
+    .chk input { width: auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; margin-top: 8px; }
+    .card { border: 1px solid hsl(240 6% 26%); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .card.offcard { opacity: 0.6; }
+    .card .head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+    .card .name { font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+    .card .name:hover { text-decoration: underline; text-decoration-style: dotted; }
+    .ren { display: inline-flex; gap: 6px; align-items: center; flex: 1; min-width: 150px; }
+    .ren input { flex: 1; min-width: 90px; padding: 3px 7px; font-size: 12.5px; }
+    .ren button.act { padding: 2px 9px; font-size: 12px; flex: none; }
+    .card .sensors { display: flex; flex-wrap: wrap; gap: 2px 12px; opacity: 0.8; font-size: 12px; }
+    .card .sensors b { font-weight: 600; }
+    .card .ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+    .sw { width: 42px; height: 23px; border-radius: 999px; border: 1px solid hsl(240 6% 34%); background: hsl(240 6% 22%); position: relative; cursor: pointer; padding: 0; flex: none; }
+    .sw::after { content: ''; position: absolute; width: 17px; height: 17px; border-radius: 50%; top: 2px; left: 2px; background: hsl(0 0% 88%); transition: left 0.15s; }
+    .sw.on { background: hsl(140 60% 38%); border-color: hsl(140 60% 45%); }
+    .sw.on::after { left: 22px; }
+    .sw[disabled] { opacity: 0.45; cursor: default; }
+    .card .ctrl button.act { padding: 3px 9px; font-size: 12px; }
+    .card .ctrl button.act.primary { margin-left: 0; }
+    .lanbtn { cursor: pointer; background: transparent; border: 1px solid hsl(240 6% 34%); border-radius: 999px; padding: 2px 9px; font-size: 11px; color: inherit; }
+    .lanbtn.on { color: hsl(140 65% 60%); border-color: hsl(140 65% 40%); }
+    .lanbtn:hover { background: hsl(240 6% 22%); }
+    html.light .lanbtn:hover { background: hsl(240 6% 95%); }
+    .card input[type="range"] { flex: 1; min-width: 90px; accent-color: hsl(140 60% 45%); padding: 0; height: 23px; border: none; background: transparent; }
+    .sen b { font-variant-numeric: tabular-nums; }
+    .chartbtn { cursor: pointer; color: inherit; background: transparent; border: 1px solid hsl(240 6% 30%); border-radius: 8px; padding: 3px 7px; line-height: 0; }
+    .chartbtn:hover { background: hsl(240 6% 22%); }
+  body.modalLock { overflow: hidden; }
+    .modal { position: fixed; inset: 0; background: hsl(0 0% 0% / 0.55); backdrop-filter: blur(6px) saturate(0.75); -webkit-backdrop-filter: blur(6px) saturate(0.75); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; z-index: 50; overflow: auto; }
+    .modal .mbox { background: hsl(240 10% 8%); border: 1px solid hsl(240 6% 30%); border-radius: 12px; padding: 16px; max-width: 840px; width: 100%; }
+    .modal .mbox h3 { margin: 0 0 8px; font-size: 14.5px; }
+    #chPeriods { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+    #chPeriods button.act { border-radius: 999px; padding: 4px 12px; }
+    #chPeriods button.cur { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    #chTotals { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin: 6px 0; }
+    #chTotals b { font-variant-numeric: tabular-nums; }
+    #chCanvas { width: 100%; height: 260px; border: 1px solid hsl(240 6% 26%); border-radius: 8px; }
+    html.light .modal .mbox { background: hsl(0 0% 100%); border-color: hsl(240 6% 85%); }
+    html.light #chCanvas { border-color: hsl(240 6% 85%); }
+    html.light .chartbtn { border-color: hsl(240 6% 78%); }
+    html.light #chPeriods button.cur { background: hsl(240 5% 12%); color: white; }
+    details.dp { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+    details.dp summary { cursor: pointer; }
+    details.dp td { padding: 1px 10px 1px 0; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+    details.dp td.dpcode { opacity: 0.55; }
+
+    /* the dashboard's common theme switch: html.light restores the white palette */
+    html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light code { background: hsl(240 6% 92%); }
+    html.light button.act { border-color: hsl(240 6% 78%); }
+    html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+    html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+    html.light input, html.light select { border-color: hsl(240 6% 80%); }
+    html.light select option, html.light select optgroup { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light select option:checked { background: hsl(240 6% 90%); color: hsl(240 10% 10%); }
+    html.light .panel { border-color: hsl(240 6% 88%); }
+    html.light li:hover, html.light .card:hover { background: hsl(240 6% 97%); }
+    html.light .card { border-color: hsl(240 6% 88%); }
+    html.light .sw { border-color: hsl(240 6% 70%); background: hsl(240 6% 88%); }
+    html.light .sw.on { background: hsl(140 60% 42%); border-color: hsl(140 60% 45%); }
+    html.light .banner { background: hsl(35 95% 95%); }
+    html.light .banner.err { background: hsl(0 80% 96%); }
+  </style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Tuya — devices from the Tuya ecosystem</h1>
+  <p class="hint" data-i18n="HINT">
+    Connect Tuya Smart / Smart Life devices through the Tuya IoT cloud: link your phone app account
+    with the QR flow below (no developer project needed) or use project credentials from iot.tuya.com,
+    then the assistant can list, switch and dim the devices and run scene links.
+  </p>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="panel" id="qrPanel">
+    <h2 data-i18n="H_QR">QR app linking (Tuya Smart / Smart Life)</h2>
+    <p class="hint" style="margin-bottom: 8px;" data-i18n="QR_STEPS">
+      Easiest setup, no developer project needed. Find your user code in the app
+      (Me → ⚙ → Account and Security → User Code), enter it here, then in the app press + → Scan and confirm.
+    </p>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="userCode" data-i18n="LBL_USERCODE">User code from the app</label>
+        <input id="userCode" data-i18n-ph="PH_USERCODE" placeholder="e.g. 84523110" />
+      </div>
+      <button class="act primary" id="qrGen" data-i18n="BTN_QRGEN">Generate QR</button>
+      <button class="act danger" id="qrUnlink" data-i18n="BTN_UNLINK">Unlink</button>
+    </div>
+    <div class="row" id="qrBox" hidden>
+      <div id="qrImg"></div>
+      <div class="muted" id="qrLine"></div>
+    </div>
+    <div class="muted" id="qrState"></div>
+  </div>
+
+  <div class="panel">
+    <details id="cfgDetails">
+      <summary data-i18n="H_CONFIG">Credentials (admin)</summary>
+      <p class="hint" style="margin-bottom: 8px;" data-i18n="CFG_EXPERT">For experts: project credentials from your own cloud project on iot.tuya.com. The QR app linking above is the recommended path.</p>
+      <div class="muted" id="cfgLine"></div>
+    <div class="row">
+      <div class="grow" style="max-width: 220px;">
+        <label class="lbl" for="region" data-i18n="LBL_REGION">Region</label>
+        <select id="region">
+          <option value="eu">openapi.tuyaeu.com</option>
+          <option value="us">openapi.tuyaus.com</option>
+          <option value="cn">openapi.tuyacn.com</option>
+          <option value="in">openapi.tuyain.com</option>
+          <option value="__" data-i18n="OPT_CUSTOM">custom endpoint</option>
+        </select>
+      </div>
+      <div class="grow">
+        <label class="lbl" for="accessId" data-i18n="LBL_ACCESSID">Client ID (accessId)</label>
+        <input id="accessId" placeholder="…" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="accessSecret" data-i18n="LBL_SECRET">Client secret (kept if left empty)</label>
+        <input id="accessSecret" type="password" placeholder="••••" />
+      </div>
+      <div class="grow">
+        <label class="lbl" for="uid" data-i18n="LBL_UID">App account uid (Linked Tuya-App Accounts)</label>
+        <input id="uid" placeholder="…" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="baseUrl" data-i18n="LBL_BASEURL">Custom endpoint (optional, e.g. self-hosted)</label>
+        <input id="baseUrl" placeholder="https://openapi.tuyaeu.com" />
+      </div>
+      <div class="grow">
+        <label class="lbl" for="homeId" data-i18n="LBL_HOME">Preferred home id (optional)</label>
+        <input id="homeId" placeholder="…" />
+      </div>
+    </div>
+    <div class="row">
+      <button class="act primary" id="save" data-i18n="BTN_SAVE">Save</button>
+      <button class="act" id="test" data-i18n="BTN_TEST">Test</button>
+      <button class="act danger" id="clear" data-i18n="BTN_CLEAR">Remove</button>
+    </div>
+    <div id="cfgLog" class="muted"></div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_DEVICES">Devices</h2>
+    <div class="row">
+      <div class="grow"><input id="filter" data-i18n-ph="PH_FILTER" placeholder="filter…" /></div>
+      <label class="chk"><input type="checkbox" id="showOffline" /> <span data-i18n="LBL_OFFLINE">show offline</span></label>
+      <button class="act" id="refresh" data-i18n="BTN_REFRESH">Refresh</button>
+    </div>
+    <div id="devices" class="grid"></div>
+  </div>
+
+  <div class="panel" id="localPanel" hidden>
+    <h2 data-i18n="H_LOCAL">Local LAN mode (no cloud)</h2>
+    <p class="hint" data-i18n="LOCAL_HINT">
+      Devices that support LAN control (see the Tuya device list at
+      make-all/tuya-local) can be switched from cloud control to direct LAN control
+      and back. First scan the network, then test a device (a dry run reads its
+      status over the LAN), then switch it. Tested devices keep working when the
+      internet is down.
+    </p>
+    <div class="row">
+      <div class="grow" style="max-width: 240px;">
+        <label class="lbl" for="lanSubnet" data-i18n="LOCAL_SUBNET">Subnet (optional, e.g. 192.168.1.0/24)</label>
+        <input id="lanSubnet" placeholder="192.168.1.0/24" />
+      </div>
+      <button class="act primary" id="lanScan" data-i18n="LOCAL_SCAN">Scan LAN</button>
+    </div>
+    <div class="muted" id="lanScanOut"></div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_SCENES">Scenes</h2>
+    <ul id="scenes"></ul>
+  </div>
+
+  <div id="log"></div>
+
+  <div class="modal" id="localModal" hidden>
+    <div class="mbox" style="max-width: 560px;">
+      <div class="row" style="align-items:center;">
+        <h3 id="lmName" style="flex:1; margin:0;"></h3>
+        <button class="act" id="lmClose" data-i18n="LOCAL_CLOSE">Close</button>
+      </div>
+      <div class="row">
+        <span class="st" id="lmState"></span>
+        <span class="muted" id="lmMeta"></span>
+      </div>
+      <div class="row">
+        <div class="grow" style="max-width: 240px;">
+          <label class="lbl" for="lmIp" data-i18n="LOCAL_TEST_IP">Device IP (optional)</label>
+          <input id="lmIp" placeholder="192.168.1.50" />
+        </div>
+        <button class="act primary" id="lmTest" data-i18n="LOCAL_TEST">Test (dry run)</button>
+        <button class="act primary" id="lmToggle" data-i18n="LOCAL_ENABLE">Use LAN</button>
+        <button class="act danger" id="lmForget" data-i18n="LOCAL_FORGET">Forget</button>
+      </div>
+      <div id="lmLog" class="muted"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="chartModal" hidden>
+    <div class="mbox">
+      <div class="row" style="align-items:center;">
+        <h3 id="chName" style="flex:1; margin:0;"></h3>
+        <button class="act" id="chClose" data-i18n="CH_CLOSE">Close</button>
+      </div>
+      <div class="row">
+        <div class="grow">
+          <label class="lbl" for="chCode" data-i18n="CH_CODE">Data point</label>
+          <select id="chCode"></select>
+        </div>
+        <div class="grow">
+          <label class="lbl" for="chBucket" data-i18n="CH_BUCKET">Interval</label>
+          <select id="chBucket">
+            <option value="0" data-i18n="CH_AUTO">auto</option>
+            <option value="300000">5 min</option>
+            <option value="900000">15 min</option>
+            <option value="1800000">30 min</option>
+            <option value="3600000">1 h</option>
+            <option value="86400000">1 day</option>
+            <option value="2592000000">1 month</option>
+          </select>
+        </div>
+      </div>
+      <div id="chPeriods"></div>
+      <div class="row" id="chCustom" hidden>
+        <div class="grow"><label class="lbl" for="chFrom" data-i18n="CH_FROM">From</label><input type="date" id="chFrom" /></div>
+        <div class="grow"><label class="lbl" for="chTo" data-i18n="CH_TO">To</label><input type="date" id="chTo" /></div>
+        <button class="act primary" id="chApply" data-i18n="CH_APPLY">Show</button>
+      </div>
+      <div id="chTotals"></div>
+      <canvas id="chCanvas" width="820" height="280"></canvas>
+      <div class="muted" id="chHint"></div>
+    </div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
+  <script>
+    const BASE = '/api/v1/plugins/tuya';
+    const TOKEN_KEY = 'holai_token';
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`,
+      'content-type': 'application/json',
+    });
+
+    const els = {
+      banner: byId('banner'), config: byId('cfgLine'), log: byId('log'),
+      region: byId('region'), accessId: byId('accessId'), accessSecret: byId('accessSecret'),
+      uid: byId('uid'), baseUrl: byId('baseUrl'), homeId: byId('homeId'),
+      cfgLog: byId('cfgLog'), devices: byId('devices'), scenes: byId('scenes'), filter: byId('filter'),
+      showOffline: byId('showOffline'),
+    };
+    function byId(id) { return document.getElementById(id); }
+    const t = (...a) => window.holaiT.t(...a);
+
+    function applyTheme() {
+      document.documentElement.classList.toggle('light', localStorage.getItem('holai_theme') === 'light');
+    }
+    addEventListener('storage', (e) => { if (e.key === 'holai_theme') applyTheme(); });
+    addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(); });
+
+    let lastDevices = [];
+    let lastConfigReady = false;
+
+    function msg(text, err = false) { els.banner.textContent = text || ''; els.banner.classList.toggle('err', Boolean(err)); }
+    async function api(path, init = {}) {
+      const r = await fetch(BASE + path, { ...init, headers: headers() });
+      let body = {};
+      try { body = await r.json(); } catch { /* empty */ }
+      if (r.status === 401) {
+        // this page runs in an iframe inside the dashboard — navigating
+        // itself to /admin would nest the whole app here; tell the parent
+        // to log out instead (standalone use falls back to a real redirect)
+        if (window.parent !== window) window.parent.postMessage({ type: 'holai-logout' }, '*');
+        else location.href = '/admin';
+        throw new Error('401');
+      }
+      if (!r.ok || body.error) {
+        const err = new Error(body.error || `HTTP ${r.status}`);
+        err.body = body; // extra payload (e.g. the last-known device list) rides along
+        throw err;
+      }
+      return body;
+    }
+
+    const REGIONALS = { eu: 'https://openapi.tuyaeu.com', us: 'https://openapi.tuyaus.com', cn: 'https://openapi.tuyacn.com', in: 'https://openapi.tuyain.com' };
+
+    async function loadConfig() {
+      const { ready, config } = await api('/config');
+      lastConfigReady = ready;
+      els.config.textContent = ready
+        ? t('CFG_READY', { secret: config.accessSecret, uid: config.uid, region: config.region, endpoint: config.baseUrl })
+        : t('CFG_NOTREADY');
+      els.region.value = ['eu', 'us', 'cn', 'in'].includes(config.region) ? config.region : '__';
+      els.accessId.value = config.accessId || '';
+      els.uid.value = config.uid || '';
+      // only show a custom endpoint when it differs from the region default
+      const regional = REGIONALS[config.region];
+      els.baseUrl.value = config.baseUrl && config.baseUrl !== regional ? config.baseUrl : '';
+      els.homeId.value = config.homeId || '';
+      // QR panel state line (do not stomp an active scan poll)
+      if (!qrPoll) {
+        byId('qrState').textContent = config.qr
+          ? t('QR_BOUND', { username: config.qr.username, uid: config.qr.uid, endpoint: config.qr.endpoint })
+          : '';
+      }
+      // project-mode install without the QR link: keep the expert panel handy, unfolded
+      if (config.mode === 'project' && config.ready) byId('cfgDetails').open = true;
+    }
+
+    async function saveConfig() {
+      const region = ['eu', 'us', 'cn', 'in'].includes(els.region.value) ? els.region.value : 'eu';
+      const payload = {
+        accessId: els.accessId.value.trim(),
+        accessSecret: els.accessSecret.value,
+        uid: els.uid.value.trim(),
+        region,
+        baseUrl: els.baseUrl.value.trim(),
+      };
+      if (els.homeId.value.trim()) payload.homeId = els.homeId.value.trim();
+      const { ready, config } = await api('/config', { method: 'PUT', body: JSON.stringify(payload) });
+      els.cfgLog.textContent = ready ? t('CFG_SAVED', { secret: config.accessSecret }) : t('CFG_INCOMPLETE');
+      await Promise.all([loadConfig(), loadDevices()].map((p) => p.catch((e) => msg(e.message, true))));
+    }
+
+    async function deleteConfig() {
+      await api('/config', { method: 'DELETE' });
+      els.cfgLog.textContent = t('CFG_CLEARED');
+      await loadConfig();
+    }
+
+    async function testCfg() {
+      els.cfgLog.textContent = t('TESTING');
+      try {
+        const r = await api('/test');
+        els.cfgLog.textContent = t('TEST_OK', { devices: r.devices, uid: r.uid, region: r.region });
+      } catch (e) {
+        els.cfgLog.textContent = t('TEST_FAIL') + ' ' + e.message;
+      }
+    }
+
+    /** the first usable switch code of a device (the "manage it" capability) */
+    function switchOf(d) {
+      const s = d.status || {};
+      for (const c of ['switch_led', 'switch', 'power']) {
+        if (s[c] !== undefined) return { code: c, value: Boolean(s[c]) };
+      }
+      for (let i = 1; i <= 6; i++) {
+        if (s[`switch_${i}`] !== undefined) return { code: `switch_${i}`, value: Boolean(s[`switch_${i}`]) };
+      }
+      return null;
+    }
+
+    function brightnessOf(d) {
+      const s = d.status || {};
+      for (const c of ['brightness_value_v3', 'brightness_value', 'brightness_value_1']) {
+        if (s[c] === undefined) continue;
+        const raw = Number(s[c]) || 0;
+        return { code: c, percent: Math.max(0, Math.min(100, raw <= 100 ? raw : Math.round(raw / 10))) };
+      }
+      return null;
+    }
+
+    /** human-readable DP label from Tuya's standard code sets; falls back to the raw code */
+    const DP_UNITS = {
+      temp_current: '°', temp_current_c: '°', temperature: '°',
+      humidity_value: '%', humidity: '%', battery: '%', battery_percentage: '%',
+      illuminance_value: ' lx', current: ' A', power: ' W', voltage: ' V',
+      position: '%', countdown: ' min',
+      va_temperature: '°', va_humidity: '%', temp_current_external: '°',
+      cur_current: ' A', cur_power: ' W', cur_voltage: ' V',
+    };
+    function dpLabel(code) {
+      const base = (c) => c.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+      const c = String(code);
+      for (const k of [base(c), base(c.replace(/_[Vv]\d+$/, '')), base(c.replace(/_\d+$/, ''))]) {
+        const txt = t(`DP_${k}`);
+        if (txt !== `DP_${k}`) return txt;
+      }
+      return c;
+    }
+    function dpUnit(code) {
+      const c = String(code);
+      for (const k of [c, c.replace(/_[Vv]\d+$/, ''), c.replace(/_\d+$/, '')]) {
+        if (DP_UNITS[k] !== undefined) return DP_UNITS[k];
+      }
+      return '';
+    }
+
+    /** real-unit display scaling: device spec scales first, voltage heuristic, then the env-sensor /10|/100 rule */
+    const TH_CODES = new Set(['va_temperature', 'temp_current', 'temp_current_c', 'temp_current_external', 'temperature', 'temp_set', 'target_temperature', 'va_humidity', 'humidity', 'humidity_value']);
+    function scaledVal(code, v, scales) {
+      const s = scales ? scales[code] : undefined;
+      if (Number.isFinite(Number(s)) && Number(s) > 0) return v / (10 ** Number(s));
+      if (!scales && /^cur_voltage$|^voltage(_[abc])?$/.test(String(code)) && Math.abs(v) >= 500) return v / (Math.abs(v) >= 5000 ? 100 : 10);
+      if (!TH_CODES.has(code)) return v;
+      const a = Math.abs(v);
+      if (a >= 1000) return v / 100;
+      if (a >= 100) return v / 10;
+      return v;
+    }
+
+    function sensorLine(code, val, scales) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      const unit = dpUnit(code) || ' ';
+      const label = dpLabel(code);
+      return `<span class="sen">${esc(label === code ? code : label)} <b>${esc(String(Math.round(scaledVal(code, n, scales) * 10) / 10))}${esc(unit)}</b></span>`;
+    }
+
+    // ---------- charts (5-min-sampled DP history) ----------
+    const PERIODS = [[7, 'CH_7D'], [30, 'CH_30D'], [90, 'CH_90D'], [180, 'CH_180D'], [365, 'CH_1Y'], [0, 'CH_CUSTOM']];
+    let chDev = null;
+    let chPeriod = 7;
+
+    function renderPeriods() {
+      byId('chPeriods').innerHTML = PERIODS.map(([days, key]) =>
+        `<button class="act ${chPeriod === days ? 'cur' : ''}" data-days="${days}">${esc(t(key))}</button>`
+      ).join('');
+      byId('chCustom').hidden = chPeriod !== 0;
+    }
+
+    async function openChart(d) {
+      chDev = d;
+      if (chPeriod === 0) chPeriod = 7;
+      const end = new Date();
+      byId('chFrom').value = new Date(end.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+      byId('chTo').value = end.toISOString().slice(0, 10);
+      byId('chCode').innerHTML = '';
+      renderPeriods();
+      showChart(true);
+      await loadChart();
+    }
+
+    function chQs() {
+      const now = Date.now();
+      let from;
+      let to = now;
+      if (chPeriod === 0) {
+        from = Date.parse(byId('chFrom').value) || now - 7 * 86400000;
+        to = (Date.parse(byId('chTo').value) || now) + 86400000;
+      } else {
+        from = now - chPeriod * 86400000;
+      }
+      const bucket = Number(byId('chBucket').value) || 0;
+      const code = byId('chCode').value ? `&code=${encodeURIComponent(byId('chCode').value)}` : '';
+      return `from=${encodeURIComponent(Math.floor(from))}&to=${encodeURIComponent(Math.floor(to))}${bucket ? `&bucket=${bucket}` : ''}${code}`;
+    }
+
+    function fmtStamp(ms, bucket) {
+      const d = new Date(ms);
+      const p2 = (n) => String(n).padStart(2, '0');
+      if (bucket >= 86400000) return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+      return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    }
+
+    function fmtNum(v) {
+      return Math.abs(v) >= 1000 ? (Math.round(v * 10) / 10).toLocaleString() : String(Math.round(v * 100) / 100);
+    }
+
+    async function loadChart() {
+      if (!chDev) return;
+      const canvas = byId('chCanvas');
+      try {
+        const j = await api(`/device/${encodeURIComponent(chDev.id)}/history?${chQs()}`);
+        // code select available in either response shape
+        if (Array.isArray(j.codes) && j.codes.length) {
+          const cur = j.code || byId('chCode').value;
+          byId('chCode').innerHTML = j.codes.map((c) => {
+            const lbl = dpLabel(c);
+            return `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(lbl === c ? c : `${lbl} (${c})`)}</option>`;
+          }).join('');
+        }
+        byId('chHint').textContent = j.empty ? t('CH_NO_DATA') : `${t('S_SAMPLES')}: ${j.sampleCount}`;
+        if (j.empty) {
+          byId('chTotals').innerHTML = '';
+          drawCanvas(null);
+          return;
+        }
+        // unit handling: power → W or kW; other DPs → their own unit
+        sUnitCurve = (j.kind === 'power' && (j.max ?? 0) >= 1000) ? ' kW' : (j.kind === 'power' ? ' W' : (dpUnit(j.code) ? ` skill ${dpUnit(j.code)}`.replace(' skill ', ' ') : ''));
+        const u1 = (v) => (j.kind === 'power' && sUnitCurve === ' kW' ? v / 1000 : v);
+        const totalHtml = j.total !== null && j.total !== undefined
+          ? `<span>${t('CH_TOTAL')} <b>${esc(fmtNum(j.total))}${esc(j.kind === 'power' ? ' kWh' : ` ${esc(j.code)} Δ`)}</b></span>` : '';
+        byId('chTotals').innerHTML = totalHtml
+          + `<span>${t('CH_AVG')} <b>${esc(fmtNum(u1(j.avg ?? 0)))}${esc(sUnitCurve)}</b></span>`
+          + `<span>${t('CH_MIN')} <b>${esc(fmtNum(u1(j.min ?? 0)))}${esc(sUnitCurve)}</b></span>`
+          + `<span>${t('CH_MAX')} <b>${esc(fmtNum(u1(j.max ?? 0)))}${esc(sUnitCurve)}</b></span>`;
+        chData = j;
+        drawChartBase();
+      } catch (e) {
+        byId('chTotals').innerHTML = `<span class="st off">${esc(e.message)}</span>`;
+        drawCanvas(null);
+      }
+    }
+
+    let chData = null; // cached chart payload for the hover overlay
+    let sUnitCurve = '';
+    function curveUnit(kw) { return sUnitCurve; }
+
+    function drawCanvas(j) {
+      chData = j && j.series && j.series.length ? j : null;
+      drawChartBase();
+      drawHover();
+    }
+
+    function drawChartBase() {
+      const j = chData;
+      const cv = byId('chCanvas');
+      const ctxr = cv.getContext('2d');
+      const W = cv.width;
+      const H = cv.height;
+      const light = document.documentElement.classList.contains('light');
+      ctxr.clearRect(0, 0, W, H);
+      ctxr.fillStyle = light ? '#fff' : '#0d0d14';
+      ctxr.fillRect(0, 0, W, H);
+      if (!j || !j.series || !j.series.length) {
+        ctxr.fillStyle = light ? '#444' : '#889';
+        ctxr.font = '13px sans-serif';
+        ctxr.fillText(t('CH_NO_DATA'), W / 2 - 40, H / 2);
+        return;
+      }
+      // a single bucket (e.g. all samples within one interval) still deserves a line
+      if (j.series.length === 1) {
+        const half = Math.max(j.bucketMs / 2, 5 * 60000);
+        const [t0p, v0] = j.series[0];
+        j.series = [[t0p - half, v0], [t0p + half, v0]];
+      }
+      const padL = 58;
+      const padB = 30;
+      const padT = 12;
+      const padR = 58;
+      const color = light ? '#222' : '#dfe3f2';
+      const gridC = light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)';
+      const kwDiv = j.kind === 'power' && sUnitCurve === ' kW' ? 1000 : 1;
+      const vals = j.series.map((p) => p[1] / kwDiv);
+      const seqs = [vals];
+      const t0 = j.series[0][0];
+      const t1 = j.series[j.series.length - 1][0];
+      const yMin = Math.min(0, ...vals);
+      const yMax = Math.max(...vals) || 1;
+
+      const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (W - padL - padR);
+      const Y = (v) => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * (H - padT - padB);
+      ctxr._X = X;
+      ctxr._t0 = t0;
+      ctxr._t1 = t1;
+      ctxr._Y = Y;
+      ctxr._kwDiv = kwDiv;
+
+      ctxr.strokeStyle = gridC;
+      ctxr.fillStyle = color;
+      ctxr.font = '10.5px monospace';
+      // y grid (4) with unit-aware ticks
+      for (let i = 0; i <= 4; i++) {
+        const v = yMin + ((yMax - yMin) * i) / 4;
+        const y = Y(v);
+        ctxr.globalAlpha = 0.9;
+        ctxr.beginPath();
+        ctxr.moveTo(padL, y);
+        ctxr.lineTo(W - padR, y);
+        ctxr.stroke();
+        ctxr.fillText(fmtNum(v), 4, y + 3);
+      }
+      // x labels (≤7)
+      const ticks = Math.min(6, j.series.length - 1);
+      for (let i = 0; i <= ticks; i++) {
+        const frac = i / ticks;
+        const t = t0 + (t1 - t0) * frac;
+        const x = X(t);
+        ctxr.fillText(fmtStamp(t, j.bucketMs), Math.min(W - 70, Math.max(4, x - 24)), H - 10);
+      }
+      // value line
+      ctxr.strokeStyle = light ? '#2352a8' : '#7fa4ff';
+      ctxr.lineWidth = 1.6;
+      ctxr.beginPath();
+      j.series.forEach((p, i) => { const x = X(p[0]); const y = Y(p[1] / kwDiv); if (!i) ctxr.moveTo(x, y); else ctxr.lineTo(x, y); });
+      ctxr.stroke();
+      // cumulative line (dashed, own scale on the right axis)
+      if (j.cumulative && j.cumulative.length > 1 && j.kind !== 'sensor') {
+        const cMax = Math.max(...j.cumulative.map((p) => p[1]), 1e-9);
+        ctxr.strokeStyle = light ? '#c96a1c' : '#f0a860';
+        ctxr.setLineDash([4, 4]);
+        ctxr.beginPath();
+        j.cumulative.forEach((p, i) => {
+          const x = X(p[0]);
+          const y = padT + (1 - p[1] / cMax) * (H - padT - padB);
+          if (!i) ctxr.moveTo(x, y); else ctxr.lineTo(x, y);
+        });
+        ctxr.stroke();
+        ctxr.setLineDash([]);
+        ctxr.fillStyle = light ? '#c96a1c' : '#f0a860';
+        ctxr.fillText(fmtNum(cMax), W - padR + 4, padT + 10);
+        ctxr.fillText('Σ', W - padR + 4, padT + 22);
+      }
+    }
+
+    /** hover overlay: vertical line at the nearest point + value tooltip */
+    function drawHover() {
+      const j = chData;
+      const cv = byId('chCanvas');
+      if (!j || !j.series || j.series.length < 2) return;
+      const mx = cv._mx;
+      if (mx === undefined || mx === null) return;
+      const ctxr = cv.getContext('2d');
+      const light = document.documentElement.classList.contains('light');
+      const X = ctxr._X;
+      if (!X) return;
+      const t1 = ctxr._t1;
+      const t0 = ctxr._t0;
+      // nearest point by X
+      const mt = t0 + ((mx - 58) / Math.max(1, X(t1) - 58)) * (t1 - t0);
+      let best = 0;
+      let bestD = Infinity;
+      j.series.forEach((p, i) => {
+        const d = Math.abs(p[0] - mt);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      const p = j.series[best];
+      const x = X(p[0]);
+      const kwDiv = ctxr._kwDiv || 1;
+      const val = p[1] / kwDiv;
+      const lineC = light ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.35)';
+      ctxr.save();
+      ctxr.strokeStyle = lineC;
+      ctxr.setLineDash([3, 3]);
+      ctxr.beginPath();
+      ctxr.moveTo(x, 12);
+      ctxr.lineTo(x, cv.height - 30);
+      ctxr.stroke();
+      ctxr.setLineDash([]);
+      // tooltip box
+      const label = `${fmtStamp(p[0], j.bucketMs)} · ${fmtNum(val)}${sUnitCurve}`;
+      ctxr.font = '11px monospace';
+      const w = ctxr.measureText(label).width + 12;
+      const bx = Math.min(cv.width - w - 4, Math.max(4, x - w / 2));
+      ctxr.fillStyle = light ? 'rgba(255,255,255,.94)' : 'rgba(20,22,34,.94)';
+      ctxr.strokeStyle = light ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.25)';
+      ctxr.beginPath();
+      if (ctxr.roundRect) ctxr.roundRect(bx, 2, w, 18, 5);
+      else ctxr.rect(bx, 2, w, 18);
+      ctxr.fill();
+      ctxr.stroke();
+      ctxr.fillStyle = light ? '#111' : '#eef0ff';
+      ctxr.fillText(label, bx + 6, 15);
+      // dot on the curve
+      ctxr.beginPath();
+      ctxr.arc(x, ctxr._Y(p[1] / kwDiv), 3, 0, Math.PI * 2);
+      ctxr.fillStyle = light ? '#2352a8' : '#7fa4ff';
+      ctxr.fill();
+      ctxr.restore();
+    }
+
+    document.addEventListener('click', async (e) => {
+      const chartBtn = e.target.closest('button[data-chart]');
+      if (chartBtn) {
+        const d = lastDevices.find((x) => x.id === chartBtn.dataset.chart);
+        if (d) { e.stopPropagation(); await openChart(d); return; }
+      }
+      if (e.target.id === 'chartModal') { showChart(false); return; }
+      const per = e.target.closest('#chPeriods button[data-days]');
+      if (per) {
+        chPeriod = Number(per.dataset.days);
+        renderPeriods();
+        await loadChart();
+      }
+    });
+    byId('chCode').addEventListener('change', () => loadChart());
+    // hover crosshair + tooltip: nearest point by X
+    byId('chCanvas').addEventListener('mousemove', (e) => {
+      const cv = e.target;
+      const rect = cv.getBoundingClientRect();
+      cv._mx = (e.clientX - rect.left) * (cv.width / rect.width);
+      drawChartBase();
+      drawHover();
+    });
+    byId('chCanvas').addEventListener('mouseleave', (e) => {
+      const cv = e.target;
+      cv._mx = null;
+      drawChartBase();
+    });
+    byId('chBucket').addEventListener('change', () => loadChart());
+    byId('chApply').onclick = () => { loadChart(); };
+    byId('chClose').onclick = () => showChart(false);
+
+    /** inline rename: click the name → input; ✓ saves (empty resets), ✕ cancels, Esc closes */
+    function startRename(span) {
+      const id = span.dataset.rename;
+      const cur = span.dataset.cur || span.textContent.trim();
+      const box = document.createElement('span');
+      box.className = 'ren';
+      box.innerHTML = `<input value="${esc(cur)}" maxlength="60" />`
+        + `<button class="act primary" data-rs="1">✓</button>`
+        + `<button class="act" data-rs="0">✕</button>`;
+      span.replaceWith(box);
+      const input = box.querySelector('input');
+      input.focus();
+      input.select();
+      let closed = false;
+      const done = (save) => {
+        if (closed) return;
+        closed = true;
+        const val = input.value.trim();
+        if (save && val !== cur) {
+          api(`/device/${encodeURIComponent(id)}/name`, { method: 'PUT', body: JSON.stringify({ name: val }) })
+            .then(() => {
+              // local-only update: the name is already on the server, no refetch
+              const d = lastDevices.find((x) => x.id === id);
+              if (d) { d.name = val; d.orig = d.orig || cur; }
+              renderDevices();
+            })
+            .catch((err) => { msg(err.message, true); box.replaceWith(span); });
+        } else {
+          box.replaceWith(span);
+        }
+      };
+      box.querySelector('[data-rs="1"]').onclick = () => done(true);
+      box.querySelector('[data-rs="0"]').onclick = () => done(false);
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') done(true);
+        if (ev.key === 'Escape') done(false);
+      });
+    }
+
+    async function loadDevices() {      try {
+        // a visible in-panel state: the user must be able to tell loading
+        // from a failure — the fetch can take a while (cloud round-trip)
+        els.devices.innerHTML = `<div class="muted">${esc(t('S_LOADING'))}</div>`;
+        const { devices } = await api('/devices');
+        lastDevices = devices || [];
+        renderDevices();
+        msg('');
+      } catch (e) {
+        const known = (e.body && e.body.lastKnown) || [];
+        if (known.length) {
+          // degraded but honest: names from the persisted copy — the cloud
+          // is unreachable, the devices were NOT deleted
+          lastDevices = known.map((d) => ({
+            id: d.id, name: d.name, online: false, status: {},
+            commands: [], type: 'unknown', category: null, model: null, local: null,
+          }));
+          els.showOffline.checked = true; // offline rows must stay visible here
+          renderDevices();
+          msg(`${t('S_LAST_KNOWN')} (${e.message})`, true);
+        } else {
+          lastDevices = [];
+          els.devices.innerHTML = `<div class="muted">${esc(t('S_LOAD_FAIL'))}: ${esc(e.message)}</div>`;
+        }
+      }
+    }
+
+    // ---------- local LAN mode ----------
+    let lanAdmin = false;
+
+    async function loadLocal() {
+      try {
+        const j = await api('/local');
+        lanAdmin = true;
+        byId('localPanel').hidden = false;
+        byId('lanSubnet').value = byId('lanSubnet').value || (j.subnets && j.subnets[0]) || '';
+      } catch (e) {
+        lanAdmin = e.message === '403' || String(e.message).includes('403');
+        if (!lanAdmin) console.warn('local panel:', e.message);
+      }
+      renderDevices();
+    }
+
+    async function lanScan() {
+      const out = byId('lanScanOut');
+      out.textContent = t('LOCAL_SCANNING');
+      try {
+        const subnet = byId('lanSubnet').value.trim();
+        const body = subnet ? { subnet } : {};
+        const r = await api('/local/scan', { method: 'POST', body: JSON.stringify(body) });
+        const names = (r.found || []).map((f) => `${f.name}${f.version ? ` (3.${String(f.version).slice(-1)})` : ''}`);
+        out.textContent = names.length ? t('LOCAL_FOUND', { names: names.join(', '), subnet: r.subnet || '' }) : t('LOCAL_NONE', { subnet: r.subnet || '' });
+        if ((r.unresolved || []).length) out.textContent += ` · ${t('LOCAL_UNRESOLVED', { names: r.unresolved.join(', ') })}`;
+        await loadDevices();
+      } catch (e) {
+        out.textContent = `${t('LOCAL_FAIL')} ${e.message}`;
+      }
+    }
+
+    let lanDev = null;
+
+    function lanStateOf(d) {
+      const lc = d.local;
+      if (!lc) return { chip: '', key: '' };
+      if (lc.enabled) return { chip: 'on', key: 'LOCAL_STATE_LOCAL' };
+      if (lc.testedAt) return { chip: '', key: 'LOCAL_STATE_TESTED' };
+      return { chip: '', key: 'LOCAL_STATE_SEEN' };
+    }
+
+    function renderLanModal() {
+      if (!lanDev) return;
+      const lc = lanDev.local;
+      byId('lmName').textContent = lanDev.name;
+      const st = byId('lmState');
+      st.className = `st ${lc?.enabled ? 'on' : ''}`;
+      st.textContent = lc ? t(lc.enabled ? 'LOCAL_STATE_LOCAL' : 'LOCAL_STATE_TESTED') : t('LOCAL_STATE_CLOUD');
+      byId('lmMeta').textContent = lc
+        ? `${t('LOCAL_VERSION')} 3.${lc.version ?? '?'} · ${t('LOCAL_IP')} ${lc.ip || '?'} · ${t('LOCAL_CMD_COUNT', { n: (lc.commands || []).length })}`
+        : '';
+      byId('lmToggle').textContent = lc?.enabled ? t('LOCAL_DISABLE') : t('LOCAL_ENABLE');
+      byId('lmToggle').disabled = !lanAdmin;
+      byId('lmTest').disabled = !lanAdmin;
+      byId('lmForget').disabled = !lanAdmin || !lc;
+      byId('lmForget').hidden = !lc;
+    }
+
+    function openLocal(id) {
+      const d = lastDevices.find((x) => x.id === id);
+      if (!d) return;
+      lanDev = d;
+      byId('lmLog').textContent = '';
+      byId('lmIp').value = d.local?.ip || '';
+      renderLanModal();
+      showLocal(true);
+    }
+
+    async function lanTest() {
+      if (!lanDev) return;
+      const log = byId('lmLog');
+      log.textContent = t('LOCAL_TESTING');
+      try {
+        const ip = byId('lmIp').value.trim();
+        const body = ip ? { id: lanDev.id, ip } : { id: lanDev.id };
+        const r = await api('/local/test', { method: 'POST', body: JSON.stringify(body) });
+        log.textContent = t('LOCAL_TEST_OK', { ip: r.ip, version: `3.${r.version}`, n: (r.commands || []).length });
+        lanDev = (lastDevices.find((x) => x.id === lanDev.id)) || lanDev;
+        await loadDevices();
+        lanDev = (await api('/devices')).devices.find((x) => x.id === lanDev.id) || lanDev;
+        renderLanModal();
+      } catch (e) {
+        log.textContent = `${t('LOCAL_FAIL')} ${e.message}`;
+      }
+    }
+
+    async function lanToggle() {
+      if (!lanDev) return;
+      const log = byId('lmLog');
+      const enable = !lanDev.local?.enabled;
+      log.textContent = enable ? t('LOCAL_TESTING') : '…';
+      try {
+        await api(`/local/${encodeURIComponent(lanDev.id)}`, { method: 'PUT', body: JSON.stringify({ enabled: enable }) });
+        log.textContent = enable ? t('LOCAL_ENABLED') : t('LOCAL_DISABLED');
+        await loadDevices();
+        lanDev = lastDevices.find((x) => x.id === lanDev.id) || lanDev;
+        renderLanModal();
+      } catch (e) {
+        log.textContent = `${t('LOCAL_FAIL')} ${e.message}`;
+      }
+    }
+
+    async function lanForget() {
+      if (!lanDev) return;
+      try {
+        await api(`/local/${encodeURIComponent(lanDev.id)}`, { method: 'DELETE' });
+        byId('lmLog').textContent = t('LOCAL_FORGOTTEN');
+        await loadDevices();
+        lanDev = lastDevices.find((x) => x.id === lanDev.id);
+        renderLanModal();
+      } catch (e) {
+        byId('lmLog').textContent = `${t('LOCAL_FAIL')} ${e.message}`;
+      }
+    }
+
+    function renderDevices() {
+      const raw = els.filter.value.trim().toLowerCase();
+      const showOffline = els.showOffline.checked;
+      let rows = showOffline ? lastDevices : lastDevices.filter((d) => d.online);
+      if (raw) rows = rows.filter((d) => `${d.name} ${d.type} ${d.category || ''}`.toLowerCase().includes(raw));
+      els.devices.innerHTML = rows.map(card).join('') || `<div class="muted">${t('NO_DEVICES')}</div>`;
+    }
+
+    function card(d) {
+      const off = d.online ? '' : 'disabled';
+      const sw = switchOf(d);
+      const br = brightnessOf(d);
+      const s = d.status || {};
+      const sensors = Object.entries(s)
+        .map(([code, val]) => sensorLine(code, val, d.scales))
+        .filter(Boolean)
+        .join('');
+      let ctrl = '';
+      if (sw) {
+        ctrl += `<button class="sw ${sw.value ? 'on' : ''}" ${off} data-cmd="${sw.value ? 'off' : 'on'}" data-name="${esc(d.name)}"></button>`;
+        ctrl += `<span class="muted">${esc(dpLabel(sw.code))}</span>`;
+      }
+      if (br) ctrl += `<input type="range" min="0" max="100" value="${br.percent}" ${off} data-cmd="brightness" data-name="${esc(d.name)}" data-code="${esc(br.code)}" />`;
+      if (s.position !== undefined) {
+        ctrl += `<button class="act primary" ${off} data-cmd="open" data-name="${esc(d.name)}">${t('BTN_OPEN')}</button>`;
+        ctrl += `<button class="act" ${off} data-cmd="close" data-name="${esc(d.name)}">${t('BTN_CLOSE')}</button>`;
+        ctrl += `<input type="range" min="0" max="100" value="${Math.round(Number(s.position)) || 0}" ${off} data-cmd="position" data-name="${esc(d.name)}" data-code="position" />`;
+      }
+      if (s.lock !== undefined || d.type === 'lock') {
+        ctrl += `<button class="act" ${off} data-cmd="unlock" data-name="${esc(d.name)}">${t('BTN_UNLOCK')}</button>`;
+        ctrl += `<button class="act primary" ${off} data-cmd="lock" data-name="${esc(d.name)}">${t('BTN_LOCK')}</button>`;
+      }
+      if (s.fan_speed !== undefined) {
+        for (const v of ['low', 'medium', 'high']) {
+          ctrl += `<button class="act" ${off} data-cmd="speed" data-val="${v}" data-name="${esc(d.name)}">${esc(v)}</button>`;
+        }
+      }
+      if (s.temp_set !== undefined) {
+        const target = Math.round(Number(s.temp_set)) || 0;
+        ctrl += `<button class="act" ${off} data-cmd="temp" data-val="${target - 1}" data-name="${esc(d.name)}">−1°</button>`;
+        ctrl += `<span class="sen"><b>${target}°</b></span>`;
+        ctrl += `<button class="act" ${off} data-cmd="temp" data-val="${target + 1}" data-name="${esc(d.name)}">+1°</button>`;
+      }
+      const detail = `<details class="dp"><summary>${t('DP_TOGGLE')}</summary><table>${Object.entries(s)
+        .map(([code, val]) => `<tr><td>${esc(dpLabel(code))}</td><td class="dpcode">${esc(code)}</td><td>${esc(JSON.stringify(val))}</td></tr>`)
+        .join('')}</table></details>`;
+      return `<div class="card ${d.online ? '' : 'offcard'}">
+        <div class="head">
+          <span class="name" data-rename="${esc(d.id)}" data-cur="${esc(d.name)}" title="${esc(d.orig !== d.name ? d.orig : t('T_RENAME'))}">${esc(d.name)}</span>
+          <span style="display:inline-flex; gap:6px; align-items:center;">
+            ${d.local ? `<button class="lanbtn ${d.local.enabled ? 'on' : ''}" data-lan="${esc(d.id)}" title="${esc(t('LOCAL_TITLE'))}">${esc(t('LOCAL_CARD'))}</button>` : ''}
+            <button class="chartbtn" data-chart="${esc(d.id)}" data-name="${esc(d.name)}" title="${esc(t('T_CHART'))}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+            </button>
+            <span class="st ${d.online ? 'on' : 'off'}">${d.online ? t('ST_ONLINE') : t('ST_OFFLINE')}</span>
+          </span>
+        </div>
+        <span class="muted">${esc(d.type)}${d.model ? ' · ' + esc(d.model) : ''}</span>
+        ${sensors ? `<div class="sensors">${sensors}</div>` : ''}
+        ${ctrl ? `<div class="ctrl">${ctrl}</div>` : ''}
+        ${detail}
+      </div>`;
+    }
+
+    els.devices.addEventListener('click', async (e) => {
+      const span = e.target.closest('[data-rename]');
+      if (span) { startRename(span); return; }
+      const lan = e.target.closest('button[data-lan]');
+      if (lan) { openLocal(lan.dataset.lan); return; }
+      const btn = e.target.closest('button[data-cmd]');
+      if (!btn) return;
+      const body = { device: btn.dataset.name, command: btn.dataset.cmd };
+      if (btn.dataset.val !== undefined && btn.dataset.val !== '') body.value = Number(btn.dataset.val) || (btn.dataset.val === '0' ? 0 : Number(btn.dataset.val));
+      if (body.value === undefined || Number.isNaN(body.value)) delete body.value;
+      try {
+        await api('/control', { method: 'POST', body: JSON.stringify(body) });
+      } catch (err) { msg(err.message, true); return; }
+      await loadDevices();
+    });
+
+    const slideTimer = {};
+    els.devices.addEventListener('input', (e) => {
+      const el = e.target.closest('input[type="range"][data-cmd]');
+      if (!el) return;
+      const name = el.dataset.name;
+      clearTimeout(slideTimer[name]);
+      slideTimer[name] = setTimeout(async () => {
+        try {
+          await api('/control', { method: 'POST', body: JSON.stringify({ device: name, command: el.dataset.cmd, value: Number(el.value) }) });
+          await loadDevices();
+        } catch (err) { msg(err.message, true); }
+      }, 500);
+    });
+
+    async function loadScenes() {
+      try {
+        const { scenes } = await api('/scenes');
+        els.scenes.innerHTML = (scenes || []).map((s) => `
+          <li>
+            <strong>${esc(s.name)}</strong>
+            <span class="muted">${s.actions} ${t('SCENE_ACTIONS')} · home ${esc(s.homeId)}</span>
+            <button class="act primary" data-scene="${esc(s.id)}" style="margin-left:auto;">${t('BTN_TRIGGER')}</button>
+          </li>`).join('') || `<li class="muted">${t('NO_SCENES')}</li>`;
+      } catch (e) {
+        els.scenes.innerHTML = `<li class="muted">${esc(e.message)}</li>`;
+      }
+    }
+
+    els.scenes.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-scene]');
+      if (!btn) return;
+      try {
+        await api(`/scene/${encodeURIComponent(btn.dataset.scene)}/trigger`, { method: 'POST' });
+        msg(t('SCENE_TRIGGERED'));
+      } catch (err) { msg(err.message, true); }
+    });
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    let qrPoll = null;
+    function stopQrPoll() { if (qrPoll) { clearInterval(qrPoll); qrPoll = null; } }
+
+    async function qrGenerate() {
+      const code = byId('userCode').value.trim();
+      if (!code) { msg(t('QR_NEED_CODE'), true); return; }
+      try {
+        await api('/qr-link', { method: 'POST', body: JSON.stringify({ userCode: code }) });
+        const { svg } = await api('/qr-svg');
+        if (!svg) throw new Error('empty QR');
+        // white chip only around the real QR, never before it exists
+        byId('qrImg').innerHTML = `<div style="background:white;padding:10px;border-radius:8px;line-height:0;">${svg}</div>`;
+        byId('qrBox').hidden = false;
+        byId('qrState').textContent = t('QR_WAIT');
+        msg('');
+        stopQrPoll();
+        qrPoll = setInterval(async () => {
+          try {
+            const st = await api('/qr-status');
+            if (st.bound) {
+              stopQrPoll();
+              byId('qrBox').hidden = true;
+              byId('qrState').textContent = t('QR_BOUND', { username: st.username, uid: st.uid, endpoint: st.endpoint });
+              await Promise.allSettled([loadConfig(), loadDevices(), loadScenes()]);
+            }
+          } catch { /* transient */ }
+        }, 2000);
+      } catch (e) {
+        msg(e.message, true);
+      }
+    }
+
+    async function qrUnlinkNow() {
+      stopQrPoll();
+      try { await api('/qr-link', { method: 'DELETE' }); } catch (e) { msg(e.message, true); }
+      byId('qrBox').hidden = true;
+      byId('qrState').textContent = t('QR_UNLINKED');
+    }
+
+    function refresh() {
+      Promise.allSettled([loadConfig(), loadDevices(), loadScenes(), loadLocal()]);
+    }
+
+    window.holaiT.ready.then(() => {
+      applyTheme();
+      refresh();
+    });
+
+    byId('save').onclick = () => { saveConfig().catch((e) => msg(e.message, true)); };
+    byId('clear').onclick = () => { deleteConfig().catch((e) => msg(e.message, true)); };
+    byId('test').onclick = () => { testCfg(); };
+    byId('refresh').onclick = () => { refresh(); };
+    byId('qrGen').onclick = () => { qrGenerate(); };
+    byId('qrUnlink').onclick = () => { qrUnlinkNow(); };
+    byId('lanScan').onclick = () => { lanScan(); };
+    byId('lmClose').onclick = () => showLocal(false);
+    // modal veil protocol: while a modal is open, the PARENT admin app dims
+    // everything around this iframe and closes the modal when the veil is
+    // tapped (a backdrop inside the iframe cannot see clicks on the app
+    // chrome around it)
+    function reportModal() {
+      const open = !byId('chartModal').hidden || !byId('localModal').hidden;
+      // the page behind an open modal must not scroll either (wheel over the
+      // backdrop moves the content under it)
+      document.body.classList.toggle('modalLock', open);
+      if (window.parent === window) return;
+      try { parent.postMessage({ type: 'holai-modal', open }, '*'); } catch { }
+    }
+    function showChart(open) {
+      byId('chartModal').hidden = !open;
+      if (!open) chDev = null;
+      reportModal();
+    }
+    function showLocal(open) {
+      byId('localModal').hidden = !open;
+      if (!open) lanDev = null;
+      reportModal();
+    }
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'holai-modal-close') { showChart(false); showLocal(false); }
+    });
+    byId('localModal').addEventListener('click', (e) => { if (e.target.id === 'localModal') showLocal(false); });
+    // Esc closes whichever modal is open (same as the backdrop click)
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      showChart(false);
+      showLocal(false);
+    });
+    byId('lmTest').onclick = () => { lanTest(); };
+    byId('lmToggle').onclick = () => { lanToggle(); };
+    byId('lmForget').onclick = () => { lanForget(); };
+    els.filter.addEventListener('input', renderDevices);
+    els.showOffline.addEventListener('change', renderDevices);
+
+    // the role of the signed-in viewer decides which panels make sense:
+    // members only see devices/scenes (config PUT fails 403 and is ignored)
+    window.addEventListener('holaiT:lang', () => { renderDevices(); loadScenes(); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+{
+  "name": "cameras",
+  "version": "1.0.0",
+  "description": "IP cameras over RTSP: a detection container watches each stream, records clips of detected objects and stores them in Google Drive / FTP / S3 with a retention period (90 days by default). Admin connects the cameras and credentials on this screen and can watch live streams and saved clips; the agent answers questions about what the cameras saw.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "list",
+          "events"
+        ],
+        "description": "'list' shows the connected cameras and detector state; 'events' returns the newest detections (optionally filtered by camera name)"
+      },
+      "camera": {
+        "type": "string",
+        "description": "Camera name (or id) to filter 'events' by, as shown by action 'list', e.g. 'front door'"
+      },
+      "from": {
+        "type": "string",
+        "description": "'events' filter: only detections from this date on, YYYY-MM-DD"
+      },
+      "to": {
+        "type": "string",
+        "description": "'events' filter: only detections until this date, YYYY-MM-DD"
+      },
+      "page": {
+        "type": "number",
+        "description": "'events' page number, 10 items per page"
+      },
+      "limit": {
+        "type": "number",
+        "description": "How many detections to return for 'events' (newest first)"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Cameras (RTSP)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "cameras:read"
+    ],
+    "minRole": "user"
+  },
+  "widgets": [
+    {
+      "id": "last-motion",
+      "title": "Last motion",
+      "entry": "widgets/last-motion.html",
+      "size": [
+        2,
+        2
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ]
+    }
+  ]
+}

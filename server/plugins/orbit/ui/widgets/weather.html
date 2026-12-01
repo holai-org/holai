@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather</title>
+<script src="/plugins-i18n.js"></script>
+<style>
+  :root { --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --panel:#ffffff; color-scheme:light; }
+  .dark { --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --panel:#18181b; color-scheme:dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--fg);
+    font:13px/1.35 ui-sans-serif,system-ui,sans-serif; }
+  /* opaque own background: the tile must be readable no matter what the
+     parent page paints behind the iframe */
+  body { background:var(--panel); }
+  #app { height:100%; }
+  .body { height:100%; display:flex; flex-direction:column; padding:8px 10px; gap:2px; min-width:0; }
+  .place { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now { display:flex; align-items:center; gap:8px; }
+  .icon { font-size:30px; line-height:1; display:inline-block; }
+  .anim-sun { animation: spin 14s linear infinite; }
+  .anim-float { animation: bob 3.5s ease-in-out infinite; }
+  .anim-rain { animation: fall 1.6s ease-in infinite; }
+  .anim-snow { animation: fall 2.8s ease-in-out infinite; }
+  .anim-storm { animation: shake 2.4s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  @keyframes fall { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(1px, -1px); } 75% { transform: translate(-1px, 1px); } }
+  .temp { font-size:26px; font-weight:700; line-height:1; }
+  .cond { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .days { margin-top:auto; font-size:11px; color:var(--muted);
+    display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; }
+  .days::-webkit-scrollbar { display: none; } /* Windows shows arrow buttons */
+  .days b { color:var(--fg); font-weight:600; }
+  .dicon { font-size:13px; vertical-align:-2px; }
+  .empty { height:100%; display:grid; place-items:center; text-align:center; color:var(--muted); padding:12px; }
+  /* compact fit for a 1×1 grid tile (a narrow iframe): smaller icon and
+     figures so nothing crowds; the default sizes stay for 2×1 and wider */
+  @media (max-width: 330px) {
+    .body { padding: 5px 7px; gap: 1px; }
+    .place { font-size: 10px; }
+    .icon { font-size: 20px; }
+    .temp { font-size: 17px; }
+    .cond { font-size: 10.5px; }
+    .days { font-size: 10px; gap: 7px; }
+    .dicon { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div id="app"><div class="empty" data-i18n="W_LOADING">Loading…</div></div>
+<script>
+  const applyTheme = (t) => document.documentElement.classList.toggle('dark', t === 'dark');
+  applyTheme(localStorage.getItem('holai_theme') || 'dark');
+  addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(e.data.theme); });
+
+  // token: ?token= rides the URL when a NATIVE client (mobile dashboard)
+  // embeds the widget — the core's authenticate accepts it like the events WS
+  const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('holai_token') || '';
+  const KEY = 'widget:orbit:weather'; // per-widget cache: instant paint
+  const app = document.getElementById('app');
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  const cond = (k) => holaiT.t(`W_${k}`) === `W_${k}` ? k : holaiT.t(`W_${k}`);
+  // WMO condition key → UTF-8 icon + its animation class
+  const ICON = {
+    CLEAR: ['☀️', 'anim-sun'], PARTLY: ['⛅', 'anim-float'], OVERCAST: ['☁️', 'anim-float'],
+    FOG: ['🌫️', 'anim-float'], DRIZZLE: ['🌦️', 'anim-rain'], RAIN: ['🌧️', 'anim-rain'],
+    HEAVY_RAIN: ['⛈️', 'anim-rain'], SLEET: ['🌨️', 'anim-snow'], SNOW: ['❄️', 'anim-snow'],
+    STORM: ['⛈️', 'anim-storm'],
+  };
+  const iconOf = (k) => ICON[k] || ['☁️', 'anim-float'];
+
+  async function load() {
+    let snap = null;
+    let failed = false;
+    try {
+      const r = await fetch('/api/v1/plugins/orbit/status', { headers: { authorization: `Bearer ${TOKEN}` } });
+      if (r.ok) snap = await r.json();
+      else failed = true;
+    } catch { failed = true; }
+    if (failed) {
+      // a failed fetch is NOT "no location" — keep the cached view, and say
+      // what actually happened only when there is nothing cached at all
+      if (!painted) app.innerHTML = `<div class="empty">${esc(holaiT.t('W_UNREACHABLE'))}</div>`;
+      return;
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(snap)); } catch { /* private mode */ }
+    painted = true;
+    paint(snap);
+  }
+
+  function paint(snap) {
+    const w = snap?.weather?.data;
+    if (!snap?.location) {
+      app.innerHTML = `<div class="empty">${esc(holaiT.t('W_NO_LOCATION'))}</div>`;
+      return;
+    }
+    if (!w || !w.current) {
+      // location is set — the forecast service is just unreachable
+      app.innerHTML = `<div class="empty">${esc(holaiT.t('W_NO_WEATHER'))}</div>`;
+      return;
+    }
+    const WD = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']; // orbit sends ISO 1..7
+    const days = (w.days || []).slice(0, 4).map((d) => {
+      const [ic] = iconOf(d.cond);
+      return `<span>${esc(holaiT.t(`WD_${WD[(d.weekday - 1) % 7]}`).slice(0, 3))} ` +
+        `<span class="dicon">${ic}</span> <b>${d.max}°</b>/${d.min}°</span>`;
+    }).join('');
+    const [big, anim] = iconOf(w.current.cond);
+    // hover hint: the whole widget explains itself — full place, condition,
+    // wind and the 4-day strip (the 1×1 tile truncates lines visually)
+    const hint = `${w.place} — ${w.current.temp}°, ${cond(w.current.cond)}, ` +
+      `${holaiT.t('W_WIND')} ${w.current.wind} km/h` +
+      ((w.days || []).length ? ` · ${(w.days || []).slice(0, 4).map((d) => `${d.max}°/${d.min}°`).join(' ')}` : '');
+    app.innerHTML =
+      `<div class="body" title="${esc(hint)}"><div class="place" title="${esc(w.place)}">${esc(w.place)}</div>` +
+      `<div class="now" title="${esc(hint)}"><span class="icon ${anim}" title="${esc(cond(w.current.cond))}">${big}</span>` +
+      `<span class="temp" title="${esc(hint)}">${w.current.temp}°</span>` +
+      `<span class="cond" title="${esc(hint)}">${esc(cond(w.current.cond))} · ${esc(holaiT.t('W_WIND'))} ${w.current.wind} km/h</span></div>` +
+      `<div class="days" title="${esc(hint)}">${days}</div></div>`;
+  }
+
+  let painted = false;
+
+  holaiT.ready.then(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (c) { painted = true; paint(c); } // instant paint from the own cache
+    } catch { /* no cache yet */ }
+    load();
+    setInterval(load, 600000);
+  });
+</script>
+</body>
+</html>

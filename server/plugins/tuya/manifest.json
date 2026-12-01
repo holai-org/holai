@@ -1,0 +1,109 @@
+{
+  "name": "tuya",
+  "version": "0.4.1",
+  "description": "Control smart home devices from the Tuya ecosystem (Tuya Smart / Smart Life: lights, sockets, blinds, fans, air conditioners, locks, scenes) through the Tuya IoT cloud, or directly on the LAN (no cloud) for devices that support local control. Actions: list devices, switch on/off, set brightness/color/position/speed/temperature, lock/unlock, run scene links, read a sensor value (temperature in a room, humidity, energy).",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "devices",
+          "value",
+          "control",
+          "status",
+          "scenes",
+          "trigger",
+          "dp"
+        ],
+        "description": "'value' reads the sensor values of one device (temperature, humidity, voltage, current, power — the consumption right now — and accumulated meters) and answers with the actual reading — use it when the user asks what temperature/humidity/energy a room or device has; 'devices' lists the home's Tuya devices; 'control' switches one by name (command: on/off/toggle/brightness/color_temp/color/position/speed/temp/mode/lock/unlock/open/close, value for numeric commands); 'status' shows one device in full detail; 'scenes' lists scene links; 'trigger' runs a scene link; 'dp' writes a raw DP code (device, dpCode, dpValue)."
+      },
+      "device": {
+        "type": "string",
+        "description": "device name, for example 'kitchen' or 'bedroom light'"
+      },
+      "place": {
+        "type": "string",
+        "description": "alias for device (small models often write the room here); merged automatically"
+      },
+      "room": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "location": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "reading": {
+        "type": "string",
+        "description": "for 'value': which reading the user asks for — temperature, humidity, voltage, current, power, energy, illuminance or battery. 'power' answers the consumption right now (W); 'energy' answers the accumulated meter counter (raw, since install). Default: all sensor readings of the device"
+      },
+      "command": {
+        "type": "string",
+        "description": "control command: on, off, toggle, brightness, color_temp, color, position, speed, temp, mode, lock, unlock, open, close"
+      },
+      "value": {
+        "description": "value for the command: number (brightness/color_temp/position/temp as percent or degree) or string (color 'h,s,v', speed 'low/medium/high', mode)"
+      },
+      "outlet": {
+        "type": "number",
+        "description": "for multi-socket strips: which outlet 1-6 the on/off command applies to (default 1)"
+      },
+      "dpCode": {
+        "type": "string",
+        "description": "raw DP code for the 'dp' action, for example switch_1"
+      },
+      "dpValue": {
+        "description": "raw DP value for the 'dp' action (string, number or boolean)"
+      },
+      "sceneId": {
+        "type": "string",
+        "description": "scene link id for the 'trigger' action (from 'scenes')"
+      },
+      "query": {
+        "type": "string",
+        "description": "optional filter by name for 'devices'"
+      }
+    }
+  },
+  "ui": {
+    "title": "Tuya (smart devices)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "devices:tuya:read",
+      "devices:tuya:write"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "control",
+      "trigger",
+      "dp"
+    ],
+    "plugin": true,
+    "description": "device actuation — the plugin confirms per resolved device"
+  },
+  "widgets": [
+    {
+      "id": "quick-devices",
+      "title": "Devices",
+      "entry": "widgets/quick-devices.html",
+      "size": [
+        2,
+        2
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ],
+      "settings": true
+    }
+  ]
+}

@@ -1,0 +1,292 @@
+/**
+ * Software updates (docs/deployment.md "Software updates & rollback").
+ *
+ * The core cannot swap itself (Docker read-only rootfs): it CHECKS GitHub
+ * releases, asks the user (dashboard confirmation, stable/unstable channel),
+ * takes a db snapshot and STAGES a request file; a small host-side helper
+ * (updater/holai-updater.sh, bind-mounted <data>/updates) does the actual
+ * image pull + container swap and can roll everything back. The request
+ * and status files are flat KEY=VALUE — both sides parse them with zero
+ * dependencies.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { SqlStore } = require('./sqlStore');
+const { snapshot } = require('./db');
+const { compareSemver } = require('./registry');
+
+const CURRENT = require('../../package.json').version;
+
+/** release tags are "v1.2.3" — semver math wants the bare numbers */
+const plain = (v) => String(v || '').replace(/^v/, '');
+
+const RELEASES_TTL = 10 * 60 * 1000; // GitHub poll cache
+const CHECK_INTERVAL = 6 * 60 * 60 * 1000; // periodic background check
+const CHANNELS = ['stable', 'unstable'];
+
+class UpdateService {
+  constructor({ config, audit, publish }) {
+    this.config = config;
+    this.audit = audit;
+    this.publish = publish;
+    this.store = new SqlStore('updates', {
+      channel: 'stable',
+      repo: process.env.HOLO_REPO || 'holai-org/holai',
+      lastCheck: null,
+      lastResult: null,
+      history: [],
+    });
+    // <data>/updates — bind-mounted to the host so the updater helper can
+    // read requests and write status while the container is being replaced
+    this.dir = path.join(config.dataDir, 'updates');
+    fs.mkdirSync(this.dir, { recursive: true });
+    this._releases = null; // { at, list }
+    this._timer = setInterval(() => this.check().catch(() => {}), CHECK_INTERVAL);
+    this._timer.unref?.();
+  }
+
+  get current() {
+    return CURRENT;
+  }
+
+  /** docker = the host updater can swap images; anything else is manual */
+  get mode() {
+    return process.env.HOLO_DEPLOY === 'docker' ? 'docker' : 'manual';
+  }
+
+  status() {
+    const s = this.store.data;
+    const out = {
+      current: CURRENT,
+      mode: this.mode,
+      channel: s.channel,
+      repo: s.repo,
+      lastCheck: s.lastCheck,
+      latest: s.lastResult?.version || null,
+      updateAvailable: Boolean(s.lastResult && compareSemver(plain(s.lastResult.version), plain(CURRENT)) > 0),
+      major: Boolean(s.lastResult && this._isMajor(plain(CURRENT), plain(s.lastResult.version))),
+      release: s.lastResult,
+      history: s.history || [],
+    };
+    const staged = this.readRequest();
+    if (staged) out.staged = staged;
+    const st = this.readStatus();
+    if (st) out.status = st;
+    return out;
+  }
+
+  _isMajor(from, to) {
+    const p = (v) => plain(v).split('.');
+    return p(to)[0] !== p(from)[0];
+  }
+
+  setChannel({ channel, repo } = {}) {
+    if (channel !== undefined) {
+      if (!CHANNELS.includes(channel)) {
+        throw Object.assign(new Error(`channel must be one of: ${CHANNELS.join(', ')}`), { status: 400 });
+      }
+      this.store.data.channel = channel;
+    }
+    if (repo !== undefined) {
+      const r = String(repo).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '');
+      if (!/^[^\s/]+\/[^\s/]+$/.test(r)) {
+        throw Object.assign(new Error('repo must be "owner/name"'), { status: 400 });
+      }
+      this.store.data.repo = r;
+      this._releases = null; // new feed
+    }
+    this.store.persist();
+    return this.status();
+  }
+
+  /** releases of the configured repo, newest first (GitHub order) */
+  async releases() {
+    if (this._releases && Date.now() - this._releases.at < RELEASES_TTL) return this._releases.list;
+    const base = process.env.HOLO_GH_API || 'https://api.github.com';
+    const url = `${base}/repos/${this.store.data.repo}/releases?per_page=30`;
+    const res = await fetch(url, {
+      headers: { 'user-agent': 'holai-core', accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw Object.assign(new Error(`GitHub releases answered HTTP ${res.status}`), { status: 502 });
+    const list = await res.json();
+    if (!Array.isArray(list)) throw Object.assign(new Error('GitHub releases came back malformed'), { status: 502 });
+    this._releases = { at: Date.now(), list };
+    return list;
+  }
+
+  /** the newest release of the configured channel */
+  async check({ force = false } = {}) {
+    const list = await this.releases();
+    const stable = this.store.data.channel === 'stable';
+    const rel = list.find((r) => r && !r.draft && (stable ? !r.prerelease : true));
+    if (!rel) {
+      // the feed has no matching release — honest "nothing"
+      this.store.data.lastCheck = new Date().toISOString();
+      this.store.data.lastResult = null;
+      this.store.persist();
+      return this.status();
+    }
+    const version = String(rel.tag_name || '').trim();
+    const result = {
+      version,
+      name: rel.name || version,
+      prerelease: Boolean(rel.prerelease),
+      publishedAt: rel.published_at || null,
+      url: rel.html_url || `https://github.com/${this.store.data.repo}/releases`,
+      notes: String(rel.body || '').slice(0, 4000),
+    };
+    const wasAvailable = this.status().updateAvailable;
+    this.store.data.lastCheck = new Date().toISOString();
+    this.store.data.lastResult = result;
+    this.store.persist();
+    const nowAvailable = this.status().updateAvailable;
+    if (nowAvailable && !wasAvailable && !force) {
+      this.publish('update.available', { version, channel: this.store.data.channel, url: result.url });
+    }
+    return this.status();
+  }
+
+  /** one release by exact tag (any channel — explicit versions win) */
+  async findRelease(version) {
+    const list = await this.releases();
+    return list.find((r) => r && !r.draft && String(r.tag_name) === String(version)) || null;
+  }
+
+  /** the version to update to: an explicit tag (any channel) or the
+   *  channel's newest known release */
+  async _resolveTarget(version) {
+    if (version) {
+      const rel = await this.findRelease(version);
+      if (!rel) throw Object.assign(new Error(`no release "${version}" on ${this.store.data.repo}`), { status: 404 });
+      return String(rel.tag_name);
+    }
+    const st = await this.check();
+    if (!st.release?.version) {
+      throw Object.assign(new Error(`no release on ${this.store.data.repo} for the ${this.store.data.channel} channel yet`), { status: 404 });
+    }
+    return String(st.release.version);
+  }
+
+  /**
+   * Stage an update request: db snapshot first (rollback artifact), then the
+   * flat request file the host updater consumes. The container swap happens
+   * outside (docker mode); in manual mode we explain the command instead.
+   */
+  async apply(version) {
+    if (this.mode !== 'docker') {
+      throw Object.assign(
+        new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual) — update with: docker compose pull core && docker compose up -d core, or re-run setup.sh'),
+        { status: 409 }
+      );
+    }
+    if (this.readRequest()) {
+      throw Object.assign(new Error('an update is already staged/running — check the status first'), { status: 409 });
+    }
+    const to = await this._resolveTarget(version);
+    if (this.readStatus()?.state === 'running') {
+      throw Object.assign(new Error('an update is running right now'), { status: 409 });
+    }
+    const image = `ghcr.io/${this.store.data.repo}/core:${to}`;
+    const backup = `backup-${to}.db`;
+    await snapshot(path.join(this.dir, backup));
+    const request = {
+      ID: crypto.randomUUID(),
+      ACTION: 'update',
+      VERSION: to,
+      IMAGE: image,
+      BACKUP: backup,
+      FROM: CURRENT,
+      REQUESTED_AT: new Date().toISOString(),
+    };
+    this._writeFlat('request.json', request);
+    this.store.data.history = [
+      { id: request.ID, action: 'update', from: CURRENT, to, at: request.REQUESTED_AT, backup, state: 'staged' },
+      ...(this.store.data.history || []),
+    ].slice(0, 30);
+    this.store.persist();
+    this.audit.append({
+      tool: 'updates',
+      username: 'system',
+      args: { action: 'apply', from: CURRENT, to, image },
+      success: true,
+    });
+    this.publish('update.started', { from: CURRENT, to, image });
+    return { ...this.status(), staged: true };
+  }
+
+  /** stage a rollback request (previous image + the pre-update db snapshot) */
+  async rollback(toVersion) {
+    if (this.mode !== 'docker') {
+      throw Object.assign(new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual)'), { status: 409 });
+    }
+    if (this.readRequest()) {
+      throw Object.assign(new Error('an update is already staged/running — check the status first'), { status: 409 });
+    }
+    if (this.readStatus()?.state === 'running') {
+      throw Object.assign(new Error('an update is running right now'), { status: 409 });
+    }
+    const last = (this.store.data.history || []).find((h) => h.action === 'update');
+    const to = toVersion || last?.from;
+    if (!to) throw Object.assign(new Error('no previous version known — pass the version explicitly'), { status: 400 });
+    const backup = last?.backup && fs.existsSync(path.join(this.dir, last.backup)) ? last.backup : null;
+    const request = {
+      ID: crypto.randomUUID(),
+      ACTION: 'rollback',
+      VERSION: to,
+      IMAGE: `ghcr.io/${this.store.data.repo}/core:${to}`,
+      BACKUP: backup || '',
+      FROM: CURRENT,
+      REQUESTED_AT: new Date().toISOString(),
+    };
+    this._writeFlat('request.json', request);
+    this.store.data.history = [
+      { id: request.ID, action: 'rollback', from: CURRENT, to, at: request.REQUESTED_AT, backup, state: 'staged' },
+      ...(this.store.data.history || []),
+    ].slice(0, 30);
+    this.store.persist();
+    this.audit.append({
+      tool: 'updates',
+      username: 'system',
+      args: { action: 'rollback', from: CURRENT, to },
+      success: true,
+    });
+    this.publish('update.rollback', { from: CURRENT, to });
+    return { ...this.status(), staged: true };
+  }
+
+  /** flat KEY=VALUE writer — atomic (tmp + rename), zero dependencies */
+  _writeFlat(name, obj) {
+    const body = Object.entries(obj)
+      .map(([k, v]) => `${k}=${String(v ?? '').replace(/\r?\n/g, ' ')}`)
+      .join('\n');
+    const tmp = path.join(this.dir, `.${name}.tmp`);
+    fs.writeFileSync(tmp, body + '\n');
+    fs.renameSync(tmp, path.join(this.dir, name));
+  }
+
+  readRequest() {
+    return this._readFlat('request.json');
+  }
+
+  readStatus() {
+    return this._readFlat('status.env');
+  }
+
+  _readFlat(name) {
+    try {
+      const body = fs.readFileSync(path.join(this.dir, name), 'utf8');
+      const out = {};
+      for (const line of body.split(/\r?\n/)) {
+        const m = line.match(/^([A-Z_]+)=(.*)$/);
+        if (m) out[m[1]] = m[2];
+      }
+      return Object.keys(out).length ? out : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+module.exports = { UpdateService, CHANNELS };

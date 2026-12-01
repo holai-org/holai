@@ -1,0 +1,11 @@
+{
+  "name": "holai-plugin-composio",
+  "version": "0.1.0",
+  "description": "holai plugin — SaaS actions (gmail, slack, github, ...) through the Composio platform (@composio/core sessions/direct execution).",
+  "keywords": ["holai-plugin"],
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "@composio/core": "^0.28.0"
+  }
+}

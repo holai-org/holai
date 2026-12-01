@@ -1,0 +1,52 @@
+name: holai_client
+description: Voice client for the holai smart home core —Android, iOS and web.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  http_parser: ^4.0.2
+  shared_preferences: ^2.3.0
+  record: ^7.1.2
+  just_audio: ^0.10.0
+  path_provider: ^2.1.4
+  image_picker: ^1.1.2
+  web_socket_channel: 3.0.3
+  cryptography: ^2.7.0 # AES-256-GCM for the hub-blind E2E frames
+  intl: ^0.20.0 # audit-log date chips (DateFormat)
+  flutter_local_notifications: ^19.0.1 # moderate/alarm event notifications
+  shadcn_ui: ^0.59.0
+  webview_flutter: ^4.10.0 # dashboard tab: renders the plugin widget pages
+  url_launcher: ^6.3.1 # support links (Discord / GitHub Discussions) in settings
+  barcode_scan2: ^4.8.2 # QR connect-code scanning — pure zxing (FOSS, F-Droid-buildable)
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.webp
+    - assets/alarm.wav # ALARM-priority siren loop
+
+# `dart run flutter_launcher_icons` regenerates the launcher icons from
+# assets/logo.webp (Android legacy + adaptive, iOS, web/PWA).
+flutter_launcher_icons:
+  image_path: "assets/logo.webp"
+  android: true
+  adaptive_icon_background: "#FEFEFE"
+  adaptive_icon_foreground: "assets/logo.webp"
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/logo.webp"
+    background_color: "#FEFEFE"
+    theme_color: "#1E88E5"

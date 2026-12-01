@@ -1,0 +1,45 @@
+{
+  "name": "manage_light",
+  "version": "1.0.1",
+  "description": "Managing lighting in the smart home rooms (switch on, off).",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "room": {
+        "type": "string",
+        "description": "Room name. For example: kitchen, bedroom, living room",
+        "examples": [
+          "kitchen",
+          "bedroom",
+          "living room"
+        ]
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "on",
+          "off"
+        ],
+        "description": "Switch on or switch off lighting"
+      }
+    },
+    "required": [
+      "room",
+      "action"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "devices:lights:write"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "on",
+      "off"
+    ],
+    "plugin": true,
+    "description": "room lighting actuation — the plugin confirms per resolved room"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "esphome",
+  "version": "1.0.0",
+  "description": "ESPHome device provisioning: predefined YAML configs for holai devices (voice satellite, relay light, climate sensor). Browse code + description, edit as a copy, delete custom configs, download YAML and install on a device (ESPHome Web / ESP Web Tools).",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": ["list", "get"],
+        "description": "'list' shows all device configurations, 'get' returns one by id"
+      },
+      "id": {
+        "type": "string",
+        "description": "Configuration id for 'get', e.g. holai-voice-satellite-esp32-s3"
+      }
+    },
+    "required": ["action"]
+  },
+  "ui": { "title": "ESPHome devices", "entry": "ui/index.html" },
+  "permissions": {
+    "scopes": ["devices:esphome:read"],
+    "minRole": "user"
+  }
+}

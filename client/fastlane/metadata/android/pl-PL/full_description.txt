@@ -1,0 +1,14 @@
+holai to klient mobilny dla rdzenia inteligentnego domu holai (własny serwer, Twoje dane pozostają Twoje).
+
+Przytrzymaj przycisk, powiedz polecenie, a dom odpowie wygenerowanym głosem: światła, scenariusze, kamery, pogoda, muzyka, przypomnienia. Ciężka robota (rozpoznawanie mowy, model językowy, synteza głosu) dzieje się na TWOIM serwerze, nigdy w chmurze — klient nie wysyła niczego nigdzie indziej, tylko do domu.
+
+Najważniejsze:
+• Polecenia głosowe z przytrzymanym przyciskiem i odpowiedzią głosową
+• Panel domu z widżetami urządzeń na żywo, kamerami i scenariuszami
+• Wykrycia i ważne zdarzenia przychodzą jako prawdziwe powiadomienia (alarmy wybudzają nawet zablokowany telefon)
+• Rozmowy zostają na urządzeniu, osobno dla każdego domu — nic nie jest wysyłane
+• Dostęp zdalny przez własny hub z szyfrowaniem end-to-end (parowanie QR, hub nigdy nie widzi treści)
+• Karta panelu webowego dla ekranów administracyjnych
+• Interfejs po angielsku, niemiecku, hiszpańsku, francusku, niderlandzku, polsku i rosyjsku
+
+Klient wymaga działającej instancji holai (dokumentacja na holai.org).

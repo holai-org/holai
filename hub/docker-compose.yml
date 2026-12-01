@@ -1,0 +1,33 @@
+# holai hub — deploys on the VPS (NOT in the home stack),
+# The home network needs NO port forwarding: home core + Flutter client both
+# make outbound connections to this hub only.
+#
+# Put a TLS reverse proxy (caddy/nginx) in front for wss:// — see README
+#
+#   docker compose up -d
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  hub:
+    build: .
+    image: holai-hub
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${HUB_PORT:-8091}:8091"
+    environment:
+      # public mode: self-service pairing — users paste just the hub URL in
+      # their home dashboard and get a QR (docs/hub.md "Public mode").
+      # Quota: e.g. "first 1000 homes free" → HUB_PUBLIC_QUOTA=1000.
+      HUB_PUBLIC: ${HUB_PUBLIC:-0}
+      HUB_PUBLIC_QUOTA: ${HUB_PUBLIC_QUOTA:-0}
+      HUB_PUBLIC_REG_PER_IP_HR: ${HUB_PUBLIC_REG_PER_IP_HR:-3}
+    volumes:
+      - hub-data:/app/data      # keypair + registered homes (persist across restarts)
+volumes:
+  hub-data:

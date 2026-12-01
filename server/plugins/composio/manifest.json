@@ -1,0 +1,56 @@
+{
+  "name": "composio",
+  "version": "0.1.0",
+  "description": "Run actions inside online SaaS apps — 1000+ toolkits (gmail, google_calendar, slack, github, notion, todoist, spotify, linkedin, ...) connected through Composio. Use when the user clearly wants an action in a specific online service (send an email, create an event, post to a channel, add a todo) and no local tool covers it. Flow: list connected kits, search their tools for the task, then run the exact tool.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "kits",
+          "find",
+          "run"
+        ],
+        "description": "'kits' lists the connected online accounts (do this first when unsure what is available); 'find' searches the connected toolkits' tools — call it BEFORE 'run' to get the argument schema; 'run' executes one tool"
+      },
+      "search": {
+        "type": "string",
+        "description": "Search query for action='find', e.g. 'send email', 'create event', 'add todo'"
+      },
+      "toolkit": {
+        "type": "string",
+        "description": "Optional single toolkit filter (lowercase slug) for action='find', e.g. gmail, slack, github"
+      },
+      "tool": {
+        "type": "string",
+        "description": "A tool slug returned by action='find' (Uppercase excerpts like GMAIL_SEND_EMAIL) - pass it EXACTLY as returned"
+      },
+      "args": {
+        "type": "object",
+        "description": "The tool call arguments for action='run', structured the same as the parameter schema of that tool returned by 'find'"
+      },
+      "limit": {
+        "type": "number",
+        "description": "How many tools 'find' may return (1-20, default 6)"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Composio",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "run"
+    ],
+    "description": "runs an action inside an online SaaS app"
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "name": "orbit",
+  "version": "1.0.0",
+  "description": "Place, local time and the day around the home: the agent uses it for weather ('what is the weather / will it rain tomorrow', optionally for another place), the current time and date of the home location, public holidays, setting and listing alarms/reminders and for birthdays — add a person, list upcoming birthdays or import a whole contact list (action 'birthdays_import').",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "status",
+          "facts",
+          "now",
+          "date",
+          "set_location",
+          "weather",
+          "alarms",
+          "alarm_add",
+          "alarm_remove",
+          "birthdays",
+          "birthday_add",
+          "birthday_remove",
+          "birthdays_import",
+          "holidays"
+        ],
+        "description": "'status' returns the snapshot (place, local time, weather now, alarms, next birthdays/holidays), 'facts' the same as one compact grounding line, 'now' ONLY the local time (for 'what time is it'), 'date' ONLY the local date (for 'what is the date / what day is it'), 'set_location' geocodes a new home place, 'weather' answers any weather/temperature-outside question (home or any named place — 'какая погода', 'what's the weather'), 'alarms' lists them, 'alarm_add' sets one (it fires as a phone push), 'alarm_remove' deletes one or all, 'birthdays' lists upcoming birthdays, 'birthday_add'/'birthday_remove' manage single people, 'birthdays_import' parses a pasted contact list, 'holidays' lists public holidays"
+      },
+      "place": {
+        "type": "string",
+        "description": "'set_location': the home place (city/country, e.g. 'Potsdam, Germany') — OR omit it and pass latitude+longitude; 'weather': an optional place to forecast instead of the home"
+      },
+      "days": {
+        "type": "number",
+        "description": "'weather': how many forecast days to include (1-7), 'holidays': not used"
+      },
+      "time": {
+        "type": "string",
+        "description": "'alarm_add': alarm time in HH:MM, 24h (e.g. '07:30')"
+      },
+      "label": {
+        "type": "string",
+        "description": "'alarm_add': what the alarm is for, spoken in the notification (e.g. 'kitchen lights')"
+      },
+      "repeat": {
+        "type": "string",
+        "enum": [
+          "once",
+          "daily",
+          "weekdays"
+        ],
+        "description": "'alarm_add': once = one exact date/time, daily = every day, weekdays = Monday to Friday"
+      },
+      "weekdays": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "description": "'alarm_add' with repeat 'weekdays' only: list like [1,3] (ISO 1=Mon..7=Sun) or ['Mon','Wed']"
+      },
+      "speaker": {
+        "type": "string",
+        "description": "'alarm_add' optional: target smart speaker / room name ('kitchen', 'kid') — at fire time ONLY that speaker announces the alarm; omit to announce on every speaker"
+      },
+      "id": {
+        "type": "string",
+        "description": "'alarm_remove': the alarm id from action 'alarms'"
+      },
+      "all": {
+        "type": "boolean",
+        "description": "'alarm_remove': true removes every alarm"
+      },
+      "name": {
+        "type": "string",
+        "description": "'birthday_add'/'birthday_remove': the person's name"
+      },
+      "date": {
+        "type": "string",
+        "description": "'birthday_add': birthday date, YYYY-MM-DD (with year) or DD.MM./DD.MM.YYYY — e.g. '1990-05-12' or '12.05.'; 'alarm_add': optional date of the alarm day, 'YYYY-MM-DD' or 'DD.MM.' (default today) — e.g. tomorrow in the user's words"
+      },
+      "text": {
+        "type": "string",
+        "description": "'birthdays_import': the raw contact list, one person per line 'Name, 1990-05-12' (or a JSON array of {name, date}); CSV, semicolon and colon separators are tolerated"
+      },
+      "country": {
+        "type": "string",
+        "description": "'holidays': optional ISO-3166 country code override, e.g. 'DE'; the default is the country of the home place"
+      },
+      "year": {
+        "type": "number",
+        "description": "'holidays': optional year (the default is the current year)"
+      },
+      "language": {
+        "type": "string",
+        "description": "BCP-47 language code of the answer text (en/ru/es/de/pl/fr/nl) — the pipeline injects the user's language automatically; the phrases come back in it"
+      },
+      "latitude": {
+        "type": "number",
+        "description": "'set_location' by coordinates: decimal latitude, e.g. 52.4 (paired with longitude); the place name is reverse-geocoded, no API key"
+      },
+      "longitude": {
+        "type": "number",
+        "description": "'set_location' by coordinates: decimal longitude, e.g. 13.06 (paired with latitude)"
+      },
+      "in": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "'alarm_add' RELATIVE form: set the alarm after an interval — number of minutes (15) or a string ('15', '15m', '2h', '1h30', '1:30'). Use this for requests like 'set an alarm in 15 minutes'; 'time' is ignored when 'in' is given. The fired time is resolved against the home timezone"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Orbit (place, time, alarms)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "orbit:read",
+      "orbit:write"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "set_location",
+      "alarm_add",
+      "alarm_remove",
+      "birthday_add",
+      "birthday_remove",
+      "birthdays_import"
+    ],
+    "description": "changes household facts, alarms and location"
+  },
+  "widgets": [
+    {
+      "id": "weather",
+      "title": "Weather",
+      "entry": "widgets/weather.html",
+      "size": [
+        2,
+        1
+      ],
+      "min": [
+        1,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ]
+    }
+  ]
+}

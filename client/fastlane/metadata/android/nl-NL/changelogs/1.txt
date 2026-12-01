@@ -1,0 +1,1 @@
+Eerste publieke versie: spraak met ingedrukte knop, huisdashboard met widgets en camera’s, gebeurtenismeldingen, versleutelde toegang op afstand via je eigen hub.

@@ -1,0 +1,20 @@
+{
+  "TITLE": "Google Documenten/Sheets",
+  "HINT": "Koppel Google-accounts; de agent slaat gegevens erin op onder hun naam (\"sla deze rekening op in mijn spreadsheet\"). Meerdere accounts zijn toegestaan — geef hieronder elk een korte naam.",
+  "LABEL_NAME": "Accountnaam (label) voor de volgende koppeling",
+  "PH_ACCOUNT": "bijv. persoonlijk / werk / rekeningen",
+  "BTN_CONNECT": "Google verbinden",
+  "LABEL_ACCOUNTS": "Gekoppelde accounts",
+  "LOADING": "laden…",
+  "NO_ACCOUNTS": "nog geen accounts gekoppeld",
+  "BTN_RECONNECT": "Opnieuw verbinden",
+  "BTN_DISCONNECT": "Verbinding verbreken",
+  "SINCE": "sinds",
+  "NOT_CONFIGURED": "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET zijn nog niet ingesteld — zie het instelblok hieronder.",
+  "SETUP_P1": "Eerste keer instellen (eenmalig per thuis): maak een Google Cloud-project aan, activeer de Google Docs API, Google Sheets API en Google Drive API, maak OAuth-consent-referenties (type Webtoepassing) en sta deze redirect-URI toe:",
+  "SETUP_P2": "Zet daarna GOOGLE_CLIENT_ID en GOOGLE_CLIENT_SECRET in het scherm Omgevingsvariabelen (Dashboard → Instellingen). Consents in de testmodus hebben het account als testgebruiker nodig in de Google Cloud-console.",
+  "SETUP_BOTH": "Dit ÉÉN redirect-adres wordt gedeeld door alle holai Google-plugins (Documenten/Sheets, Camera's…) — voeg het exact zoals weergegeven toe onder \"Authorized redirect URIs\" in de Google Cloud-console.",
+  "CLICK_COPY": "klik om te kopiëren",
+  "COPIED": "gekopieerd ✓",
+  "POPUP_BLOCKED": "De pop-up is geblokkeerd — sta pop-ups voor deze pagina toe en druk opnieuw op Verbinden."
+}

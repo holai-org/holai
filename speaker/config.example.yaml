@@ -1,0 +1,86 @@
+# holai smart speaker bridge — configuration
+# Copy to config.yaml and fill in core.url + credentials; every other key
+# below is the stock ReSpeaker 2-Mic HAT default.
+
+core:
+  url: http://holai.local:8080    # the core's LAN base URL (no /api suffix)
+  username: speaker               # dedicated user created in the dashboard
+  password: change-me
+  timeout: 45                     # seconds per HTTP call
+
+audio:
+  mic_device: plughw:CARD=aic3104soundcar,DEV=0
+                                  # ALSA capture device — verify the real card
+                                  # name with `arecord -l`; install.sh auto-detects
+                                  # and repairs this when the card exists
+  play_device: default            # ALSA playback device for the TTS reply
+  channels: 2                     # the HAT captures stereo; downmixed to mono
+  sample_rate: 16000              # fixed — the /voice pipeline contract
+  cue: true                       # short two-tone beep after the wake word
+                                  # so you know recording started
+  debug_dump: false               # save every command to /tmp/holai-last-command.wav
+                                  # for quality inspection
+
+wake:
+  model: hey_jarvis               # bundled openWakeWord model, or a path to
+                                  # a custom .tflite / .onnx keyword model
+  threshold: 0.1                  # raise = fewer false wakes, lower = easier
+
+record:
+  silence_ms: 900                 # trailing silence that ends a command
+  min_ms: 400                     # shorter captures are discarded
+  max_ms: 12000                   # hard cap for one command
+  energy_threshold: 600           # RMS above this counts as speech (raise near a TV)
+  min_speech_ms: 1000             # speech shorter than this (a wake-word tail) does
+                                  # not end the capture on the first silence — the
+                                  # command may follow after a breath
+  max_gap_ms: 2500                # give-up gap after a short burst: the capture is
+                                  # discarded (a lone wake word is never sent)
+  no_speech_ms: 2500              # give-up limit for a capture with no speech at all
+
+followup:
+  window_ms: 10000                # next speech skips the wake word for this
+                                  # long after an answer (0 = always wake)
+  energy_threshold: 800           # speech onset threshold inside the window
+  echo_ms: 500                    # onsets are ignored this long right after a
+                                  # played answer (reverb guard)
+
+dictation:
+  chunk_seconds: 120              # long dictation ("dictation…" command):
+                                  # recording is uploaded to the core in
+                                  # segments of this length; the wake word
+                                  # ends the dictation
+
+alarms:
+  enabled: true                   # dangerous events (priority rules are set
+                                  # in the dashboard → Event priorities):
+                                  # ALARM-priority events are SPOKEN out
+                                  # loud the moment they are published
+  poll_seconds: 5                 # how often the bridge polls the core for
+                                  # new moderate/alarm events
+
+speaker:
+  name: kitchen                   # this device's own name — a targeted
+                                  # alarm/timer ("timer in the kitchen")
+                                  # announces ONLY on the matching speaker;
+                                  # empty = this device plays broadcast
+                                  # events (danger alarms + untargeted
+                                  # alarms/timers)
+
+consent:
+  enabled: true                   # AI permission requests (docs: AI
+                                  # permissions) are SPOKEN out loud —
+                                  # "May I use X? Say yes or no" — and the
+                                  # spoken answer is captured and sent
+  poll_seconds: 2                 # how often the bridge polls the core
+                                  # for open permission requests
+  answer_seconds: 5               # how long the mic listens for the
+                                  # yes/no answer
+
+leds:
+  enabled: true                   # APA102 status feedback (auto-disables
+                                  # gracefully when SPI is unavailable)
+  spi_bus: 0                      # the 2-Mic HAT exposes its LEDs on
+  spi_dev: 1                      # /dev/spidev0.1 (0.0 is taken by the codec)
+  count: 3
+  brightness: 31                  # APA102 5-bit scale (0-31)

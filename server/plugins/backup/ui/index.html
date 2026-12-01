@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>holai · Backup & restore</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    body { background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 680px; }
+    code { font-size: 11.5px; background: hsl(240 6% 92%); padding: 1px 5px; border-radius: 5px; }
+    code { background: hsl(240 6% 18%); }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    a.act { display: inline-block; padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+    button.act { border-color: hsl(240 6% 30%); }
+    button.act.primary { background: hsl(240 5% 12%); color: white; border-color: transparent; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; }
+    button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+    button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; font-size: 13px; }
+    input, select { border-color: hsl(240 6% 28%); }
+    input[type="number"], select, input[type="time"], input[type="date"] { width: auto; }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 980px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel { border: 1px solid hsl(240 6% 88%); border-radius: 12px; padding: 14px 16px; }
+    .panel { border-color: hsl(240 6% 26%); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 160px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+    li:hover { background: hsl(240 6% 94%); }
+    li:hover { background: hsl(240 6% 20%); }
+    li .who { display: flex; flex-direction: column; min-width: 220px; }
+    li .who b { font-weight: 600; }
+    li .who span { font-size: 11.5px; opacity: 0.6; word-break: break-all; }
+    /* trimmed log rows (the zip is gone) stay dimmed */
+    li.gone { opacity: .45; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: hsl(0 70% 50%); margin-right: 6px; }
+    .dot.on { background: hsl(140 60% 42%); }
+    .state { font-size: 12px; opacity: 0.8; margin: 0 0 10px; }
+    .ok { color: hsl(140 65% 32%); }
+    .ok { color: hsl(140 60% 55%); }
+    .bad { color: hsl(0 70% 45%); }
+    #err { color: hsl(0 70% 45%); font-size: 12.5px; margin-top: 10px; white-space: pre-wrap; max-width: 680px; }
+    /* confirmation modal (delete / apply / undo) — same as the cameras page */
+    #modalMask { position: fixed; inset: 0; background: hsl(240 6% 0% / 0.45); display: none; align-items: center; justify-content: center; z-index: 50; }
+    #modalMask.open { display: flex; }
+    #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); border-radius: 12px; padding: 18px 20px; max-width: 440px; box-shadow: 0 10px 30px hsl(0 0% 0% / 0.25); }
+    #modal { background: hsl(240 10% 12%); color: hsl(0 0% 98%); }
+    .banner { border: 1px solid hsl(35 90% 55%); background: hsl(35 95% 95%); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+    .banner { background: hsl(35 80% 12%); }
+    details summary { cursor: pointer; font-size: 13px; }
+    .panel details summary { font-size: 11.5px; opacity: 0.6; user-select: none; }
+    .panel details[open] summary { opacity: 0.85; }
+  
+  /* the dashboard's common theme switch: html.light restores the white palette */
+  html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light code { background: hsl(240 6% 92%); }
+  html.light button.act, html.light a.act { border-color: hsl(240 6% 78%); }
+  html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+  html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 80%); }
+  html.light .panel { border-color: hsl(240 6% 88%); }
+  html.light li:hover { background: hsl(240 6% 94%); }
+  html.light #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light .banner { background: hsl(35 95% 95%); }
+  html.light .ok { color: hsl(140 65% 32%); }
+</style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Backup &amp; restore</h1>
+  <p class="hint" data-i18n="HINT">One zip file of the whole home configuration — the SQLite database
+  plus every plugin's persistent data. Backed up on a schedule (or after every settings change),
+  kept locally and uploaded to Google Drive (default) / FTP / S3; a fresh instance restores it with one confirmed apply.</p>
+
+  <h2 data-i18n="H_STATUS">Status</h2>
+  <div class="panel" id="statusPanel" style="max-width:980px">
+    <div class="state" id="statusLine"><span style="opacity:.5" data-i18n="LOADING">loading…</span></div>
+    <div class="banner" id="pendingBanner" style="display:none">
+      <b data-i18n="PENDING_TITLE">Restore staged — waiting for restart</b>
+      <div style="opacity:.7" data-i18n="PENDING_TEXT">The backed-up database is ready on disk. Restart the home server (docker compose restart core / npm start) to switch to it.</div>
+    </div>
+    <ul id="statusMeta"></ul>
+    <div id="err"></div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <h2 style="margin-top:0" data-i18n="H_SCHEDULE">Schedule</h2>
+        <label class="lbl" data-i18n="LBL_PERIODICITY">Periodicity</label>
+        <div class="row">
+          <select id="schedule">
+            <option value="change" data-i18n="SCH_CHANGE">on every settings change</option>
+            <option value="daily" data-i18n="SCH_DAILY">daily</option>
+            <option value="weekly" data-i18n="SCH_WEEKLY">weekly</option>
+            <option value="off" data-i18n="SCH_OFF">off (manual)</option>
+          </select>
+        </div>
+        <label class="lbl" data-i18n="LBL_RETAIN">Keep the last N backups (local + in each destination)</label>
+        <div class="row">
+          <input id="retain" type="number" min="1" max="10" style="width:90px" />
+          <button class="act primary" id="saveSchedule" data-i18n="BTN_SAVE">Save</button>
+          <span id="scheduleMsg" class="ok"></span>
+        </div>
+        <div class="row" style="margin-top:4px">
+          <label class="lbl" style="margin:0"><input id="includeData" type="checkbox" checked /> <span data-i18n="LBL_INCLUDE_DATA">Back up plugin data folders (e.g. the Obsidian vault)</span></label>
+        </div>
+        <div class="hint" style="margin-top:10px" data-i18n="SCHEDULE_HINT">'on every settings change' watches the database fingerprint for edits; a 5-minute pause merges bursts of changes into one backup. 'daily' and 'weekly' run from the last backup time.</div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h2 style="margin-top:0" data-i18n="H_STORAGE">Storage &amp; retention</h2>
+        <label class="lbl" data-i18n="LBL_DRIVE">Google Drive — the same Connect button as Google Documents/Sheets; the first connected account uploads</label>
+        <label class="lbl" data-i18n="LBL_DRIVE_FOLDER">Drive folder name for the backups (created when missing)</label>
+        <input id="driveFolder" data-i18n-ph="PH_DRIVE_FOLDER" placeholder="holai backups" />
+        <label class="lbl" data-i18n="LBL_DRIVE_ACCOUNT">Account name (label) for the next Connect</label>
+        <div class="row">
+          <input class="grow" id="driveLabel" data-i18n-ph="PH_ACCOUNT" placeholder="e.g. home / work" />
+          <button class="act primary" id="driveConnect" data-i18n="BTN_CONNECT">Connect Google</button>
+        </div>
+        <label class="lbl" data-i18n="LABEL_ACCOUNTS">Connected Google accounts</label>
+        <ul id="driveList"><li><span style="opacity:.5" data-i18n="LOADING">loading…</span></li></ul>
+        <div class="panel" id="driveSetup" style="margin-top:10px;padding:10px">
+          <p class="hint" style="margin:0" data-i18n="SETUP_P1">First-time setup (once per home): create a Google Cloud project, enable the Google Drive API, make OAuth consent credentials (type Web application) and allow this redirect URI:</p>
+          <p style="margin:6px 0 0"><code id="driveRedir" style="cursor:pointer">…</code></p>
+          <p class="hint" style="margin:8px 0 0"><span data-i18n="SETUP_BOTH">This ONE redirect address is shared by every holai Google plugin (Documents/Sheets, Cameras…) — add it under "Authorized redirect URIs" in the Google Cloud console exactly as shown.</span></p>
+          <p class="hint" style="margin:8px 0 0"><span data-i18n="SETUP_P2">Then put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET into the Env variables screen (Dashboard → Settings).</span></p>
+        </div>
+        <details id="ftpBlock" style="margin-top:8px"><summary data-i18n="LBL_FTP">FTP — additional storage (plain FTP, passive mode)</summary>
+          <div class="row"><input id="ftpHost" data-i18n-ph="PH_HOST" placeholder="host" style="flex:1" /><input id="ftpPort" type="number" min="1" max="65535" value="21" data-i18n-ph="PH_PORT" placeholder="21" style="width:86px" /></div>
+          <div class="row"><input class="grow" id="ftpUser" data-i18n-ph="PH_USER" placeholder="user" /><input class="grow" id="ftpPass" data-i18n-ph="PH_PASS" placeholder="password" type="password" /></div>
+          <input id="ftpDir" data-i18n-ph="PH_DIR" placeholder="directory, e.g. /holai" />
+        </details>
+        <details id="s3Block" style="margin-top:6px"><summary data-i18n="LBL_S3">S3 — additional storage (AWS or any S3-compatible, signature V4)</summary>
+          <div class="row"><input class="grow" id="s3Endpoint" data-i18n-ph="PH_ENDPOINT" placeholder="endpoint, e.g. https://s3.eu-central-1.amazonaws.com" /><input id="s3Region" data-i18n-ph="PH_REGION" placeholder="region" style="width:110px" /></div>
+          <div class="row"><input id="s3Bucket" data-i18n-ph="PH_BUCKET" placeholder="bucket" style="flex:1" /><input id="s3Prefix" data-i18n-ph="PH_PREFIX" placeholder="prefix (optional)" style="width:140px" /></div>
+          <div class="row"><input class="grow" id="s3Key" data-i18n-ph="PH_KEY" placeholder="access key" /><input class="grow" id="s3Secret" data-i18n-ph="PH_SECRET" placeholder="secret key" type="password" /></div>
+        </details>
+        <div class="row"><button class="act primary" id="saveSet" data-i18n="BTN_SAVE">Save storage</button>
+          <span id="storageMsg" class="ok"></span>
+          <span class="hint" style="margin:0" data-i18n="STORAGE_HINT">every configured destination receives every backup</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 data-i18n="H_BACKUPS">Backups</h2>
+  <div class="panel" style="max-width:980px">
+    <div class="row" style="justify-content:space-between">
+      <button class="act primary" id="btnRun" data-i18n="BTN_RUN">Create backup now</button>
+      <span id="runMsg" class="ok"></span>
+    </div>
+    <ul id="backupList"><li><span style="opacity:.5" data-i18n="LOADING">loading…</span></li></ul>
+  </div>
+
+  <h2 data-i18n="H_RESTORE">Restore</h2>
+  <div class="panel" style="max-width:980px">
+    <div class="hint" style="margin-bottom:8px" data-i18n="RESTORE_HINT">Upload a backup zip created here (or on another instance). It is verified and summarized first; applying it replaces the whole current configuration — always confirmed, always undoable (an automatic safety copy of the current state is kept).</div>
+    <div class="row">
+      <input type="file" id="restoreFile" accept=".zip" style="width:auto" />
+      <button class="act" id="btnUpload" data-i18n="BTN_UPLOAD">Upload &amp; verify</button>
+      <button class="act danger" id="btnApplyUpload" style="display:none" data-i18n="BTN_APPLY_UPLOAD">Apply the uploaded zip</button>
+    </div>
+    <div id="uploadMsg" class="state"></div>
+    <ul id="undoList"></ul>
+  </div>
+
+  <div id="modalMask">
+    <div id="modal">
+      <b id="modalTitle"></b>
+      <p id="modalText" style="margin:10px 0;font-size:13px"></p>
+      <div class="row" style="justify-content:flex-end;margin-bottom:0">
+        <button class="act danger" id="modalConfirm"></button>
+        <button class="act" id="modalCancel" data-i18n="BTN_CANCEL">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/plugins-i18n.js"></script>
+<script>
+  const TOKEN_KEY = 'holai_token';
+  const BASE = '/api/v1/plugins/backup';
+  const t = (k, v) => window.holaiT.t(k, v);
+  const headers = () => ({ authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`, 'content-type': 'application/json' });
+  const $ = (id) => document.getElementById(id);
+  // any error value (string, Error or plain object) becomes one readable line
+  const errText = (v) => (v == null ? '' : typeof v === 'string' ? v : v?.message ? String(v.message) : JSON.stringify(v));
+
+  async function api(method, path, body) {
+    const res = await fetch(`${BASE}${path}`, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = json.error;
+      throw new Error(typeof err === 'string' ? err : (err?.message || JSON.stringify(err) || res.statusText));
+    }
+    return json;
+  }
+  // an explicit '' message clears the line — e.message is only used when it
+  // exists, otherwise errText serializes the value (never "[object Object]")
+  const fail = (e) => { $('err').textContent = e && typeof e.message === 'string' ? e.message : errText(e); };
+
+  // plain <a> download links cannot send the Authorization header — the
+  // core authenticate() also accepts `?token=` (same pattern as cameras media)
+  const dlUrl = (name) => `${BASE}/backups/${encodeURIComponent(name)}/download?token=${encodeURIComponent(localStorage.getItem(TOKEN_KEY) || '')}`;
+
+  let st = null;
+  let pending = {}; // confirm modal target
+
+  const fmtSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round((n || 0) / 1024)} KB`);
+  // store UTC, show local: epoch and full ISO parse directly; the server's
+  // pre-formatted "YYYY-MM-DD HH:MM" is UTC — re-anchored with Z before
+  // rendering through toLocale-style fields (a plain re-parse used to shift
+  // the time by the local zone once more)
+  const fmtTime = (v) => {
+    if (v == null || v === '') return '';
+    let d = null;
+    if (typeof v === 'number' || /^\d+$/.test(String(v))) d = new Date(Number(v));
+    else {
+      const s = String(v);
+      d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}(:\d{2})?$/.test(s) ? s.replace(' ', 'T') + 'Z' : s);
+    }
+    if (isNaN(d)) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  /** The shared confirmation modal (delete / apply / undo). */
+  function askModal(titleKey, textKey, confirmKey, onYes, extra) {
+    $('modalTitle').textContent = t(titleKey);
+    $('modalText').textContent = t(textKey) + (extra ? `\n${extra}` : '');
+    $('modalConfirm').textContent = t(confirmKey);
+    $('modalMask').classList.add('open');
+    pending = { onYes };
+  }
+  $('modalCancel').onclick = () => { $('modalMask').classList.remove('open'); pending = {}; };
+  $('modalConfirm').onclick = async () => {
+    const job = pending; pending = {};
+    $('modalMask').classList.remove('open');
+    try { await job.onYes(); } catch (e) { fail(e); }
+  };
+
+  async function refresh() {
+    try {
+      st = await api('GET', '/status');
+      fail({ message: '' });
+      drawStatus(); drawDrive(st); drawBackups(st); drawUndo(st);
+    } catch (e) { fail(e); }
+  }
+
+  function destLabel(d) {
+    return d.drive.configured ? `Google Drive${d.drive.account ? ' · ' + d.drive.account : ''}`
+      : d.ftp.configured ? `FTP · ${d.ftp.host}`
+      : d.s3.configured ? `S3 · ${d.s3.bucket}`
+      : t('NO_CLOUD');
+  }
+
+  function drawStatus() {
+    const okFlag = st.schedule !== 'off' || st.lastBackup;
+    $('statusLine').innerHTML = ''
+      + `<span class="dot ${okFlag ? 'on' : ''}"></span>`
+      + `${esc(t(['SCH_CHANGE', 'SCH_DAILY', 'SCH_WEEKLY', 'SCH_OFF'][['change', 'daily', 'weekly', 'off'].indexOf(st.schedule)]))} · `
+      + `${t('LBL_RETAIN')} ${st.retain} · ${esc(destLabel(st.destinations))}`
+      + (st.lastBackup ? ` · ${t('LAST')}: ${esc(fmtTime(st.lastBackup.at))} (${esc(fmtSize(st.lastBackup.size))})` : '');
+    $('schedule').value = st.schedule;
+    $('retain').value = st.retain;
+    $('includeData').checked = st.includeData !== false;
+    $('pendingBanner').style.display = st.pendingRestore ? '' : 'none';
+    $('driveFolder').value = st.destinations.drive.folderName || '';
+    // non-secret storage fields back into the inputs (password/keys stay empty — write-only)
+    if (document.activeElement !== $('ftpHost') && !$('ftpHost').value && st.destinations.ftp.host) $('ftpHost').value = st.destinations.ftp.host;
+    if (!$('ftpDir').value && st.destinations.ftp.dir) $('ftpDir').value = st.destinations.ftp.dir;
+    if (!$('s3Endpoint').value && st.destinations.s3.endpoint) $('s3Endpoint').value = st.destinations.s3.endpoint;
+    if (!$('s3Bucket').value && st.destinations.s3.bucket) $('s3Bucket').value = st.destinations.s3.bucket;
+    if (!$('s3Prefix').value && st.destinations.s3.prefix) $('s3Prefix').value = st.destinations.s3.prefix;
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---- Drive accounts (cameras layout: ul rows + Reconnect/Disconnect) ------
+  function drawDrive(st2) {
+    const d = st2.driveOauth || { configured: false, redirectUri: '', accounts: [] };
+    $('driveRedir').textContent = d.redirectUri;
+    $('driveRedir').title = t('CLICK_COPY');
+    const ul = $('driveList');
+    ul.innerHTML = '';
+    if (!d.accounts.length) ul.innerHTML = `<li><span style="opacity:.5">${t('NO_ACCOUNTS')}</span></li>`;
+    for (const a of d.accounts) {
+      const li = document.createElement('li');
+      const who = document.createElement('div');
+      who.className = 'who';
+      const b = document.createElement('b');
+      b.textContent = a.label + (st2.destinations.drive.configured && st2.destinations.drive.account === (a.email || a.label) ? ` ${t('DRIVE_DEFAULT')}` : '');
+      const s = document.createElement('span');
+      s.textContent = [a.email || null, a.connectedAt ? `${t('SINCE')} ${a.connectedAt.slice(0, 10)}` : null].filter(Boolean).join(' · ');
+      who.append(b, s);
+      const up = document.createElement('button');
+      up.className = 'act';
+      up.textContent = t('BTN_RECONNECT');
+      up.onclick = () => startDrive(a.label);
+      const del = document.createElement('button');
+      del.className = 'act danger';
+      del.textContent = t('BTN_DISCONNECT');
+      del.onclick = async () => { try { await api('DELETE', `/drive/accounts/${encodeURIComponent(a.id)}`); refresh(); } catch (e) { fail(e); } };
+      li.append(who, up, del);
+      ul.append(li);
+    }
+    $('driveConnect').disabled = !d.configured;
+    $('driveSetup').style.display = d.configured ? 'none' : '';
+  }
+
+  $('driveRedir').onclick = () => {
+    navigator.clipboard?.writeText($('driveRedir').textContent).then(() => {
+      const old = $('driveRedir').textContent;
+      $('driveRedir').textContent = t('COPIED');
+      setTimeout(() => { $('driveRedir').textContent = old; }, 1200);
+    });
+  };
+
+  /** Drive connect: consent opens in a POPUP (never navigate the frame). */
+  async function startDrive(label) {
+    try {
+      const out = await api('GET', `/oauth/start?label=${encodeURIComponent(label || 'default')}`);
+      if (!out || !out.redirect) return;
+      const win = window.open(out.redirect, 'holai-backup-oauth', 'width=540,height=720');
+      if (!win) { fail({ message: t('POPUP_BLOCKED') }); return; }
+      const watch = setInterval(() => { if (win.closed) { clearInterval(watch); refresh(); } }, 800);
+      window.addEventListener('message', (e) => {
+        if (e.source !== win || !e.data || e.data.type !== 'holai-oauth-done') return;
+        clearInterval(watch);
+        try { win.close(); } catch { /* closed */ }
+        refresh();
+      });
+    } catch (e) { fail(e); }
+  }
+  $('driveConnect').onclick = () => startDrive($('driveLabel').value);
+
+  // ---- schedule/save ----------------------------------------------------------
+  $('saveSchedule').onclick = async () => {
+    const out = await api('PUT', '/settings', { schedule: $('schedule').value, retain: Number($('retain').value) || 3, includeData: $('includeData').checked });
+    $('scheduleMsg').textContent = t('SAVED');
+    setTimeout(() => { $('scheduleMsg').textContent = ''; }, 2500);
+    st = { ...st, ...out };
+    drawStatus();
+  };
+
+  $('saveSet').onclick = async () => {
+    const out = await api('PUT', '/settings', {
+      storage: {
+        drive: { folderName: $('driveFolder').value || 'holai backups' },
+        ftp: { host: $('ftpHost').value, port: Number($('ftpPort').value) || 21, user: $('ftpUser').value, password: $('ftpPass').value, dir: $('ftpDir').value },
+        s3: { endpoint: $('s3Endpoint').value, region: $('s3Region').value, bucket: $('s3Bucket').value, accessKey: $('s3Key').value, secretKey: $('s3Secret').value, prefix: $('s3Prefix').value },
+      },
+    });
+    $('storageMsg').textContent = t('SAVED');
+    $('ftpPass').value = ''; $('s3Secret').value = '';
+    setTimeout(() => { $('storageMsg').textContent = ''; }, 2500);
+    st = { ...st, ...out };
+    drawStatus(); drawDrive(st);
+  };
+
+  // ---- backups list -------------------------------------------------------------
+  function drawBackups(st2) {
+    const ul = $('backupList');
+    ul.innerHTML = '';
+    const rows = st2.history || [];
+    if (!rows.length) { ul.innerHTML = `<li><span style="opacity:.5">${t('NO_BACKUPS')}</span></li>`; return; }
+    for (const bk of rows) {
+      const li = document.createElement('li');
+      // retention keeps only the last N zips — older rows are a run log;
+      // their zip is gone (no download/apply), the row can still be cleared
+      const gone = bk.exists === false;
+      if (gone) li.className = 'gone';
+      const who = document.createElement('div');
+      who.className = 'who';
+      const b = document.createElement('b');
+      b.textContent = bk.name;
+      const s = document.createElement('span');
+      const where = Object.entries(bk.destinations || {}).filter(([, v]) => v && v.ok).map(([k]) => ({ drive: t('DEST_DRIVE'), ftp: 'FTP', s3: 'S3' }[k])).join(', ');
+      // rows recorded before the destinations journaling have no upload
+      // info — show nothing rather than the wrong "local only" claim
+      s.textContent = `${fmtTime(bk.at)} · ${fmtSize(bk.size)}${where ? ' · ' + where : bk.destinations ? ' · ' + t('LOCAL_ONLY') : ''}${gone ? ' · ' + t('TRIMMED') : ''}`;
+      who.append(b, s);
+      const dl = document.createElement('a');
+      dl.className = 'act';
+      dl.style.textDecoration = 'none';
+      dl.href = dlUrl(bk.name);
+      dl.download = bk.name;
+      dl.textContent = t('BTN_DOWNLOAD');
+
+      const apply = document.createElement('button');
+      apply.className = 'act danger';
+      apply.textContent = t('BTN_APPLY');
+      apply.onclick = () => askModal('MODAL_APPLY_TITLE', 'MODAL_APPLY_TEXT', 'BTN_YES_APPLY', async () => {
+        await api('POST', '/restore/apply', { confirm: true, name: bk.name });
+        refresh();
+      }, `${t('MODAL_APPLY_NOTE')} ${bk.name}`);
+
+      const del = document.createElement('button');
+      del.className = 'act danger';
+      del.textContent = t('BTN_DEL');
+      del.onclick = () => askModal('MODAL_DELETE_TITLE', 'MODAL_DELETE_TEXT', 'BTN_YES_DELETE', async () => {
+        await api('DELETE', `/backups/${encodeURIComponent(bk.name)}`);
+        refresh();
+      }, bk.name);
+
+      li.append(who, ...(gone ? [del] : [dl, apply, del]));
+      ul.append(li);
+    }
+  }
+
+  $('btnRun').onclick = async () => {
+    const btn = $('btnRun'); btn.disabled = true;
+    $('runMsg').textContent = t('RUNNING'); $('runMsg').className = 'state';
+    try {
+      const out = await api('POST', '/backup');
+      const fails = Object.entries(out.destinations || {}).filter(([, d]) => !d.ok);
+      $('runMsg').textContent = fails.length
+        ? `${t('RUN_OK')} ${fails.map(([k, d]) => `(${({ drive: t('DEST_DRIVE'), ftp: 'FTP', s3: 'S3' }[k] || k)}) ${errText(d.error)}`).join('; ')}`
+        : t('RUN_OK');
+      $('runMsg').className = fails.length ? 'bad' : 'ok';
+      await refresh();
+    } catch (e) { fail(e); $('runMsg').textContent = ''; }
+    btn.disabled = false;
+  };
+
+  // ---- restore upload + undo ---------------------------------------------------
+  $('btnUpload').onclick = async () => {
+    const f = $('restoreFile').files[0];
+    if (!f) { $('uploadMsg').textContent = t('NO_FILE'); $('uploadMsg').className = 'bad'; return; }
+    $('uploadMsg').textContent = t('UPLOADING'); $('uploadMsg').className = 'state';
+    const res = await fetch(`${BASE}/restore`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`, 'content-type': 'application/zip' },
+      body: f,
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { $('uploadMsg').textContent = errText(out.error) || res.statusText; $('uploadMsg').className = 'bad'; return; }
+    const s = out.summary;
+    $('uploadMsg').innerHTML = `<span class="ok">${t('UPLOAD_OK')}</span>: ${esc(fmtTime(s.createdAt))} · ${esc(fmtSize(s.dbBytes))} · ${esc((s.plugins || []).join(', '))}`;
+    $('btnApplyUpload').style.display = '';
+  };
+  $('btnApplyUpload').onclick = () => askModal('MODAL_APPLY_TITLE', 'MODAL_APPLY_TEXT', 'BTN_YES_APPLY', async () => {
+    await api('POST', '/restore/apply', { confirm: true });
+    refresh();
+  });
+
+  function drawUndo(st2) {
+    const ul = $('undoList');
+    ul.innerHTML = '';
+    if (!st2.undoAvailable) return;
+    const li = document.createElement('li');
+    const who = document.createElement('div');
+    who.className = 'who';
+    const b = document.createElement('b');
+    b.textContent = t('UNDO_TEXT');
+    const s = document.createElement('span');
+    s.textContent = st2.lastRestore ? `${t('LAST')}: ${fmtTime(st2.lastRestore.at)} · ${st2.lastRestore.name}` : '';
+    who.append(b, s);
+    const btn = document.createElement('button');
+    btn.className = 'act danger';
+    btn.textContent = t('BTN_UNDO');
+    btn.onclick = () => askModal('MODAL_UNDO_TITLE', 'MODAL_UNDO_TEXT', 'BTN_YES_UNDO', async () => {
+      await api('POST', '/restore/undo', { confirm: true });
+      refresh();
+    });
+    li.append(who, btn);
+    ul.append(li);
+  }
+
+  // translated dynamic content (rows, buttons) must not draw before the
+  // language table arrives — otherwise t() returns the raw keys
+  window.addEventListener('holaiT:lang', () => { if (st) { drawStatus(); drawDrive(st); drawBackups(st); drawUndo(st); } });
+  holaiT.ready.then(() => refresh());
+  setInterval(refresh, 60000);
+</script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

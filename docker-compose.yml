@@ -1,0 +1,201 @@
+# holai — voice-first smart home core (deployment)
+#
+# Start:       docker compose up -d --build
+# Dashboard:   http://localhost:8080/admin  (first login: admin / admin — change it!)
+# Voice+text:  http://localhost:8080/api/v1  (see root README.md)
+#
+# Optional local LLM: docker compose --profile llm up -d
+
+# cap container logs at 10 MB each — without rotation json logs are the only
+# real disk consumer on long-running boxes
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  core:
+    build: ./server
+    # the update flow pins a release image here (CORE_IMAGE=vX.Y.Z, set by
+    # updater/holai-updater.sh); without it the locally built image is used
+    image: ${CORE_IMAGE:-holai-core:local}
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-holai-change-me-in-production}
+      # the dashboard update flow: staged requests are executed by the
+      # host-side updater (updater/holai-updater.sh)
+      HOLO_DEPLOY: docker
+      HOLO_REPO: ${HOLO_REPO:-holai-org/holai}
+      # keep the SQLite home identity inside the persistent data volume
+      DB_PATH: /app/data/holai.db
+      STT_URL: http://stt:8000
+      TTS_URL: http://tts:5000
+      # host LAN for the tuya plugin's local scan default — the container only
+      # sees its own bridge network and cannot detect the host subnet itself
+      LAN_SUBNET: ${LAN_SUBNET:-192.168.1.0/24}
+      TTS_TTS_PATH: /synthesize
+      # direct browser flashing for the esphome plugin (ESP Web Tools).
+      # Only works while the "flash" profile is running; without it the plugin
+      # falls back to the web.esphome.io flow.
+      ESPHOME_URL: ${ESPHOME_URL:-http://esphome:8009}
+      # cameras plugin — detection container below; only
+      # reachable while the "cameras" profile is running (status degrades).
+      CAMERAS_WORKER_URL: ${CAMERAS_WORKER_URL:-http://cameras-worker:8000}
+    volumes:
+      - core-data:/app/data                     # response audio + per-plugin data (DB_PATH puts holai.db here)
+      - ./server/plugins:/app/plugins           # your plugins + installed marketplace plugins (persistent)
+      # software updates: request/status files between the core and the
+      # host-side updater (updater/holai-updater.sh) + pre-update db snapshots
+      - ./server/data/updates:/app/data/updates
+      # obsidian plugin — the vault must be openable by the desktop Obsidian
+      # app, so it is bind-mounted out of the data volume (like the cameras
+      # media volume): point Obsidian at <repo>/server/data/plugin-data/obsidian/vault
+      - ./server/data/plugin-data/obsidian/vault:/app/data/plugin-data/obsidian/vault
+    # OS-level confinement (docs/architecture.md "AI confinement & code
+    # integrity"): the code tree (src/, node_modules/, dashboard/dist/) is
+    # READ-ONLY at runtime — even a fully compromised process cannot patch
+    # holai code; only the plugin bind mount, the data volume and /tmp are
+    # writable. Capabilities dropped, privilege escalation blocked.
+    read_only: true
+    tmpfs:
+      - /tmp:size=268435456
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - stt
+      - tts
+
+  # Speech recognition — Speaches (faster-whisper ASR, OpenAI-compatible:
+  # /v1/audio/transcriptions). The model is downloaded into stt-cache by the
+  # stt-setup one-shot below (WHISPER_MODEL selects the model; the installer
+  # picks it from the machine's hardware). GPUs: the installer
+  # sets STT_IMAGE=...latest-cuda and attaches docker-compose.gpu.yml
+  # (COMPOSE_FILE). Default stays CPU for portability.
+  stt:
+    image: ${STT_IMAGE:-ghcr.io/speaches-ai/speaches:latest-cpu}
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - stt-cache:/home/ubuntu/.cache/huggingface/hub
+
+  # One-shot: install the whisper model into Speaches after it starts, so the
+  # first voice request always works ("docker compose up" = fully working stack).
+  stt-setup:
+    image: curlimages/curl
+    depends_on:
+      - stt
+    restart: "no"
+    logging: *logging
+    entrypoint: >
+      sh -c 'for i in $$(seq 1 20); do
+               curl -fsS http://stt:8000/health >/dev/null 2>&1 && break; sleep 3; done;
+             for attempt in 1 2 3 4 5 6; do
+               curl -fsS -X POST "http://stt:8000/v1/models/${WHISPER_MODEL:-Systran/faster-whisper-small}" &&
+               echo "stt-setup: STT model ready" && exit 0 ||
+               echo "stt-setup: download attempt failed, retrying"; sleep 10; done;
+             echo "stt-setup: could not install the STT model — check the network";
+             exit 1'
+
+  # Voice synthesis (piper1-gpl HTTP server, POST /synthesize {text, voice}).
+  # Voices are downloaded once into ./ai-models/piper — add more languages there
+  # or via PIPER_VOICES, map them in GET/PUT /api/v1/settings/speech.
+  tts:
+    build: ./tts
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PIPER_VOICES: ${PIPER_VOICES:-en_US-lessac-medium}
+      PIPER_PORT: "5000"
+    volumes:
+      - ./ai-models/piper:/voices
+
+  # Optional ESPHome compile service for the esphome plugin (~2 GB image +
+  # toolchain download on first compile). Start only when you want direct
+  # browser flashing via ESP Web Tools — otherwise installing through
+  # web.esphome.io needs no service at all:
+  #   docker compose --profile flash up -d
+  # and give it time on the first compile (espressif toolchain download).
+  esphome:
+    build: ./server/esphome-builder
+    profiles: ["flash"]
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - esphome-data:/config
+
+  # Optional camera detector for the cameras plugin —
+  # RTSP streams + YOLO object detection, clips to Google Drive / FTP / S3.
+  #     docker compose --profile cameras up -d --build
+  # CPU by default. Optional Google Coral USB Edge TPU (plug the stick in,
+  # set CAMERAS_MODEL to a *_edgetpu.tflite):
+  #   devices:
+  #     - "/dev/bus/usb:/dev/bus/usb"
+  # Optional NVIDIA GPU: uncomment — ultralytics picks CUDA up automatically.
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+  cameras-worker:
+    build: ./server/cameras-worker
+    profiles: ["cameras"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # same secret as the core: machine JWT for config push + ingest
+      CAMERAS_SECRET: ${JWT_SECRET:-holai-change-me-in-production}
+      CAMERAS_CORE_URL: http://core:8080
+      # yolov8n.pt (CPU), a *.tflite EdgeTPU model, or any ultralytics weight
+      CAMERAS_MODEL: ${CAMERAS_MODEL:-yolov8n.pt}
+      # min seconds between two recordings in the gate-less mode (with
+      # ignoreStatic on, only a proven mover can open an event anyway)
+      CAMERAS_COOLDOWN: ${CAMERAS_COOLDOWN:-30}
+      # seconds of "no object" that close an open event — brief detection
+      # gaps (occlusion, blur) must not chop the recording mid-visit
+      CAMERAS_EVENT_GRACE: ${CAMERAS_EVENT_GRACE:-5}
+      # object tracking across frames: bytetrack (default) | botsort | none —
+      # one movement episode = one event (ids release at the event close)
+      CAMERAS_TRACKER: ${CAMERAS_TRACKER:-bytetrack}
+      # no events open during the first seconds after a stream (re)connect —
+      # the tracker needs samples to settle, early churn looks like movement
+      CAMERAS_WARMUP: ${CAMERAS_WARMUP:-10}
+    volumes:
+      - ./server/data/media:/media
+
+  # Optional local LLM for the Agent. Start with:
+  #   docker compose --profile llm up -d
+  # then set the AI provider in the dashboard to ollama, base URL http://ollama:11434.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # keep the loaded model in VRAM even when idle: reloading a model costs
+      # many seconds on a small GPU (4 GB shared with the STT container), and
+      # every voice turn would pay that. Each request from the plugin also
+      # sends keep_alive: -1 (belt and suspenders).
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
+      # only THIS default model may sit in VRAM — a second concurrent model
+      # (e.g. after a model switch) must not silently take half the GPU
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      # never let ollama use system RAM as an excuse to load slower first
+      OLLAMA_FLASH_ATTENTION: "1"
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  core-data:
+  stt-cache:
+  esphome-data:
+  ollama-data:

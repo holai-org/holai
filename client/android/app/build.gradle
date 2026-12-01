@@ -1,0 +1,65 @@
+plugins {
+    id "com.android.application"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace "org.holai.client"
+    compileSdkVersion flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        // flutter_local_notifications requires core library desugaring
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    defaultConfig {
+        applicationId "org.holai.client"
+        // You can update the following values to match your application needs.
+        // For more information, see https://flutter.dev/to/review-gradle-config.
+        minSdkVersion flutter.minSdkVersion
+        targetSdkVersion flutter.targetSdkVersion
+        versionCode flutter.versionCode
+        versionName flutter.versionName
+    }
+
+    // CI/release signing: when a keystore is dropped at android/app/ and the
+    // KEY_ALIAS / KEY_PASSWORD / STORE_PASSWORD env vars are set (GitHub
+    // workflow), releases are signed with it; otherwise the debug key is
+    // used so `flutter run --release` and unsigned CI builds keep working.
+    signingConfigs {
+        releaseEnv {
+            def ksFile = file('upload-keystore.jks')
+            def alias = System.getenv('KEY_ALIAS')
+            if (ksFile.exists() && alias) {
+                storeFile ksFile
+                storePassword System.getenv('STORE_PASSWORD')
+                keyAlias alias
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.releaseEnv.storeFile != null
+                ? signingConfigs.releaseEnv
+                : signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source '../..'
+}
+
+dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
+}

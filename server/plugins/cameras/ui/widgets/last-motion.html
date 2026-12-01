@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last motion</title>
+<script src="/plugins-i18n.js"></script>
+<style>
+  :root { --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --chipbg:rgba(0,0,0,.55); }
+  .dark { --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --chipbg:rgba(0,0,0,.6); }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--fg);
+    font:13px/1.35 ui-sans-serif,system-ui,sans-serif; background:transparent; }
+  .wrap { position:relative; height:100%; }
+  .wrap img { width:100%; height:100%; object-fit:cover; display:block; }
+  .chip { position:absolute; left:6px; bottom:6px; right:6px; display:flex; gap:6px;
+    align-items:baseline; color:#fff; background:var(--chipbg); border-radius:8px;
+    padding:4px 8px; backdrop-filter:blur(4px); min-width:0; }
+  .chip .cam { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip .meta { color:#d4d4d8; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .empty { height:100%; display:grid; place-items:center; text-align:center;
+    color:var(--muted); padding:12px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"><div class="empty" data-i18n="W_NONE">No detections yet.</div></div>
+<script>
+  const applyTheme = (t) => document.documentElement.classList.toggle('dark', t === 'dark');
+  applyTheme(localStorage.getItem('holai_theme') || 'dark');
+  addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(e.data.theme); });
+
+  // token: ?token= rides the URL when a NATIVE client (mobile dashboard)
+  // embeds the widget — the core's authenticate accepts it like the events WS
+  const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('holai_token') || '';
+  const KEY = 'widget:cameras:last-motion'; // per-widget cache: instant paint
+  const app = document.getElementById('app');
+  let lastEv = null;
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function paint(ev) {
+    if (!ev || !ev.snapshot) { app.innerHTML = `<div class="empty">${esc(holaiT.t('W_NONE'))}</div>`; return; }
+    const labels = (ev.objects || []).map((o) => o.label).join(', ');
+    const time = new Date(ev.ts).toLocaleTimeString();
+    const url = `/api/v1/plugins/cameras/media/${encodeURIComponent(ev.camId)}/${encodeURIComponent(ev.snapshot)}?token=${encodeURIComponent(TOKEN)}`;
+    // a saved clip makes the whole tile a link — click plays the recording
+    const clip = ev.clip
+      ? `/api/v1/plugins/cameras/media/${encodeURIComponent(ev.camId)}/${encodeURIComponent(ev.clip)}?token=${encodeURIComponent(TOKEN)}`
+      : null;
+    app.innerHTML =
+      (clip
+        ? `<a href="${clip}" target="_blank" rel="noopener" style="display:block;height:100%">`
+        : '') +
+      `<img src="${url}" alt="" style="cursor:${clip ? 'pointer' : 'default'}">` +
+      `<div class="chip"><span class="cam">${esc(ev.camera)}</span>` +
+      `<span class="meta">${esc(labels || holaiT.t('W_MOTION'))} · ${esc(time)}${clip ? ` · ${esc(holaiT.t('W_CLIP'))}` : ''}</span></div>` +
+      (clip ? '</a>' : '');
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/v1/plugins/cameras/events?limit=1', { headers: { authorization: `Bearer ${TOKEN}` } });
+      if (r.ok) {
+        const ev = ((await r.json()).events || [])[0] || null;
+        if (ev) {
+          lastEv = ev;
+          try { localStorage.setItem(KEY, JSON.stringify(ev)); } catch { /* private mode */ }
+        } else {
+          // the log is EMPTY (all media deleted, retention sweep): the cached
+          // card must go too — it would show a dead image forever
+          lastEv = null;
+          try { localStorage.removeItem(KEY); } catch { /* private mode */ }
+        }
+      }
+    } catch { /* worker/core down — keep the last frame */ }
+    paint(lastEv);
+  }
+
+  holaiT.ready.then(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (c) { lastEv = c; paint(c); } // instant paint from the own cache
+    } catch { /* no cache yet */ }
+    load();
+    setInterval(load, 30000); // every widget polls on its own schedule
+  });
+</script>
+</body>
+</html>

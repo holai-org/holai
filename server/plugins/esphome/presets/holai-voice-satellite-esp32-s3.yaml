@@ -1,0 +1,102 @@
+# holai voice satellite — ESP32-S3 (INMP441 I2S microphone + MAX98357A amplifier)
+#
+# A standalone smart speaker: streams audio to / from a speech assistant
+# provider over the ESPHome Voice Assistant protocol. Connect the items to
+# your holai provider endpoint or a Home Assistant instance via the API below.
+#
+# Wiring (typical ESP32-S3 dev kit):
+#   INMP441   VDD->3V3, GND->GND, SD->GPIO4, WS->GPIO5, SCK->GPIO6, L/R->GND
+#   MAX98357A VIN->5V,  GND->GND, DIN->GPIO7, BCLK->GPIO15, LRC->GPIO16
+#   Mute button GPIO->GND (internal pull-up), speaker switch optional
+
+substitutions:
+  name: holai-satellite
+  friendly_name: holai voice satellite
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_client_connected:
+    - micro_wake_word.start
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+api:
+  encryption:
+    key: !secret api_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name} setup"
+    password: "configure-me"
+
+captive_portal:
+
+logger:
+
+button:
+  - platform: restart
+    name: Restart satellite
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO42
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    name: Mute button
+    on_multi_click:
+      # single press: toggle mute
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.25s
+        then:
+          - if:
+              condition:
+                switch.is_on: mute_switch
+              then:
+                - switch.turn_off: mute_switch
+              else:
+                - switch.turn_on: mute_switch
+
+switch:
+  - platform: template
+    name: Mute satellite
+    id: mute_switch
+    icon: mdi:microphone-off
+    turn_on_action:
+      - micro_wake_word.stop
+    turn_off_action:
+      - micro_wake_word.start
+
+microphone:
+  - platform: i2s_audio
+    id: satellite_mic
+    adc_type: external
+    i2s_din_pin: GPIO4
+    mclk_pin: GPIO6
+    bits_per_sample: 32bit
+
+speaker:
+  - platform: i2s_audio
+    id: satellite_speaker
+    dac_type: external
+    i2s_dout_pin: GPIO7
+    i2s_bclk_pin: GPIO15
+    i2s_lrclk_pin: GPIO16
+
+micro_wake_word:
+  model: okay_nabu
+
+voice_assistant:
+  microphone: satellite_mic
+  speaker: satellite_speaker
+  micro_wake_word: wake_word_coordinator
+  auto_wake_up: true

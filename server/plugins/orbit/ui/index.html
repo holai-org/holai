@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>orbit</title>
+  <script src="/plugins-i18n.js"></script>
+  <link rel="stylesheet" href="./vendor/leaflet.css">
+  <script src="./vendor/leaflet.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px 18px 40px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    h2 { font-size: 15px; margin: 26px 0 8px; border-bottom: 1px solid #8884; padding-bottom: 3px; }
+    .muted { opacity: .7; }
+    .card { border: 1px solid #8884; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+    input, select, textarea, button { font: inherit; }
+    input, select, textarea { background: transparent; color: inherit; border: 1px solid #8886; border-radius: 6px; padding: 6px 8px; }
+    textarea { width: 100%; min-height: 84px; }
+    button { border: 1px solid #8886; border-radius: 6px; padding: 5px 12px; background: #8881; cursor: pointer; }
+    button:hover { background: #8882; }
+    button.danger { border-color: #c44; color: #c44; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #8883; vertical-align: top; }
+    .pill { border: 1px solid #8886; border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+    .geo-result { display: inline-block; margin: 2px 4px 2px 0; }
+    .ok { color: #2a2; }
+    .err { color: #c44; }
+    #map { height: 300px; width: 100%; border: 1px solid #8884; border-radius: 8px; }
+    #mapPlaceholder { display: none; }
+    #status-line { font-size: 15px; }
+    .wd { display: inline-flex; gap: 2px; }
+    .wd label { text-align: center; font-size: 11px; }
+  
+  /* the dashboard theme switch: white palette via the UA light scheme */
+  html.light { color-scheme: light; }
+</style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">orbit</h1>
+  <div class="muted" data-i18n="SUBTITLE">Place, local time, weather, alarms, birthdays, holidays.</div>
+
+  <div class="card">
+    <div id="status-line"><span class="muted" data-i18n="LOADING">…</span></div>
+  </div>
+
+  <h2 data-i18n="PLACE_TITLE">Home location</h2>
+  <div class="card">
+    <div id="locView" hidden>
+      <div id="locText"></div>
+      <div class="row">
+        <button id="btnEditPlace" data-i18n="BTN_CHANGE">Change</button>
+      </div>
+    </div>
+    <div id="mapCard" hidden>
+      <div id="map"></div>
+      <div class="row">
+        <input id="placeQuery" data-i18n-ph="PLACE_PH" placeholder="city, region" style="min-width:220px">
+        <button id="btnSearch" data-i18n="BTN_SEARCH">Search</button>
+        <button id="btnGeolocate" data-i18n="BTN_GEOLOCATE">My location</button>
+      </div>
+      <div class="muted" data-i18n="MAP_HINT">Click a place to drop the pin, then confirm — or pick one of the search results.</div>
+      <div id="mapPick" class="row" hidden>
+        <span id="mapPickInfo"></span>
+        <button id="btnMapSet" data-i18n="BTN_MAP_SET">Set as home</button>
+        <span id="placeMsg"></span>
+      </div>
+      <div id="placeResults" class="row"></div>
+    </div>
+  </div>
+
+  <h2 data-i18n="ALARMS_TITLE">Alarms</h2>
+  <div class="row">
+    <input id="alTime" type="time">
+    <input id="alLabel" data-i18n-ph="AL_LABEL_PH" placeholder="what it is for (spoken)" style="width:200px">
+    <select id="alRepeat">
+      <option value="once" data-i18n="REP_ONCE">once</option>
+      <option value="daily" data-i18n="REP_DAILY">daily</option>
+      <option value="weekdays" data-i18n="REP_WEEKDAYS">weekdays</option>
+    </select>
+  </div>
+  <div class="row wd" id="wdRow" hidden>
+    <div data-i18n="WD_LEGEND">Days:</div>
+    <label><input type="checkbox" value="1"><br>Mon</label>
+    <label><input type="checkbox" value="2"><br>Tue</label>
+    <label><input type="checkbox" value="3"><br>Wed</label>
+    <label><input type="checkbox" value="4"><br>Thu</label>
+    <label><input type="checkbox" value="5"><br>Fri</label>
+    <label><input type="checkbox" value="6"><br>Sat</label>
+    <label><input type="checkbox" value="7"><br>Sun</label>
+  </div>
+  <div class="row"><button id="btnAddAlarm" data-i18n="BTN_ADD">Add</button> <span id="alMsg"></span></div>
+  <table id="alTable"><tbody></tbody></table>
+
+  <h2 data-i18n="BD_TITLE">Birthdays</h2>
+  <div class="row">
+    <input id="bdName" data-i18n-ph="BD_NAME_PH" placeholder="name" style="width:160px">
+    <input id="bdDate" data-i18n-ph="BD_DATE_PH" placeholder="1990-05-12 or 12.05." style="width:180px">
+    <button id="btnAddBd" data-i18n="BTN_ADD">Add</button>
+    <span id="bdMsg"></span>
+  </div>
+  <table id="bdTable"><tbody></tbody></table>
+  <div class="card">
+    <div class="muted" data-i18n="IMPORT_HINT">Paste a contact list — one person per line: Name, 1990-05-12 (or load a CSV/JSON file).</div>
+    <textarea id="importText" data-i18n-ph="IMPORT_PH" placeholder="Anna, 1990-05-12&#10;Jan; 03.09."></textarea>
+    <div class="row">
+      <button id="btnImport" data-i18n="BTN_IMPORT">Import</button>
+      <input type="file" id="importFile" accept=".csv,.txt,.json" style="max-width:280px">
+      <span id="importMsg"></span>
+    </div>
+  </div>
+
+  <h2 data-i18n="HOLIDAYS_TITLE">Public holidays</h2>
+  <div class="row">
+    <label data-i18n="YEAR">Year</label>
+    <input id="holYear" type="number" min="2000" max="2100" style="width:100px">
+    <button id="btnHolidays" data-i18n="BTN_SHOW">Show</button>
+    <span id="holPlace" class="muted"></span>
+  </div>
+  <table id="holTable"><tbody></tbody></table>
+
+  <h2 data-i18n="NOTIFY_LANG">Push language</h2>
+  <div class="card">
+    <div class="row">
+      <select id="notifyLang">
+        <option value="en">English</option><option value="ru">Русский</option>
+        <option value="es">Español</option><option value="de">Deutsch</option><option value="pl">Polski</option>
+      </select>
+      <button id="saveLang" data-i18n="BTN_SAVE">Save</button>
+      <span id="langMsg" class="ok"></span>
+    </div>
+    <div class="muted" data-i18n="NOTIFY_HINT">Language of the plugin's scheduled pushes — alarms, birthdays and holidays (voice answers always follow the language of your request).</div>
+  </div>
+
+  <script>
+    const t = window.holaiT.t;
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem('holai_token')}`,
+      'content-type': 'application/json',
+    });
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const API = '/api/v1/plugins/orbit';
+
+    let statusData = null;
+    function due(d) {
+      if (d === 0) return t('DUE_TODAY');
+      if (d === 1) return t('DUE_TOMORROW');
+      return t('DUE_IN', { n: d });
+    }
+
+    function renderAll() {
+      const s = [];
+      if (statusData.location) {
+        s.push(`${esc(statusData.date)}, ${esc(statusData.time)} <span class="muted">${esc(statusData.location.timezone || '')}</span>`);
+      } else {
+        s.push(`<span class="muted">${esc(t('NO_LOCATION'))}</span>`);
+      }
+      if (statusData.weather && statusData.weather.message) s.push(esc(statusData.weather.data.current ? `${statusData.weather.data.current.temp}°C` : ''));
+      $('status-line').innerHTML = s.join(' &nbsp;·&nbsp; ');
+      renderAlarms(); renderBirthdays(); renderHolidaysIntro();
+      $('notifyLang').value = statusData.notifyLang || 'en';
+      $('holYear').value = statusData.date ? statusData.date.slice(0, 4) : new Date().getFullYear();
+      updatePlaceUI();
+    }
+
+    async function refresh() {
+      try {
+        const r = await fetch(`${API}/status`, { headers: headers() });
+        statusData = await r.json();
+        // cache the snapshot: the NEXT page load renders the address and
+        // everything else from it instantly, before the fresh fetch lands
+        try { localStorage.setItem('orbit_status', JSON.stringify(statusData)); } catch { /* private mode */ }
+        renderAll();
+      } catch (e) {
+        $('status-line').innerHTML = `<span class="err">${esc(e.message)}</span>`;
+      }
+    }
+
+    // ---- home location card: the address shows at once; the map only
+    // appears when there is nothing to show or the user asks to edit ----
+    let editorOpen = false;
+    let mapPanned = false;
+    function updatePlaceUI() {
+      const loc = statusData && statusData.location;
+      const has = !!loc;
+      // ONE area: the address view and the map editor swap inside the same
+      // card — no location → the editor, otherwise the address + Change
+      $('locView').hidden = !has || editorOpen;
+      $('mapCard').hidden = has ? !editorOpen : false;
+      if (has) {
+        $('locText').innerHTML =
+          `<b>${esc(loc.name)}${loc.admin1 ? ', ' + esc(loc.admin1) : ''}${loc.country ? ', ' + esc(loc.country) : ''}</b>` +
+          `<div class="muted">${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}${loc.timezone ? ' · ' + esc(loc.timezone) : ''}</div>`;
+      }
+      $('btnEditPlace').textContent = editorOpen ? t('BTN_CLOSE') : t('BTN_CHANGE');
+      if ($('mapCard').hidden) return;
+      initMap(); // lazy: Leaflet + OSM tiles load only when the editor shows
+      if (has && map && !mapPanned) {
+        map.setView([loc.latitude, loc.longitude], 12);
+        mapPanned = true;
+      }
+    }
+    $('btnEditPlace').addEventListener('click', () => { editorOpen = !editorOpen; mapPanned = false; updatePlaceUI(); });
+
+    // ---- place -------------------------------------------------------------
+    async function search() {
+      const q = $('placeQuery').value.trim();
+      if (q.length < 2) return;
+      $('placeResults').innerHTML = `<span class="muted">${esc(t('SEARCHING'))}</span>`;
+      try {
+        const r = await fetch(`${API}/search?q=${encodeURIComponent(q)}`, { headers: headers() });
+        const { results } = await r.json();
+        window.__geoResults = results;
+        $('placeResults').innerHTML = results.map((x, i) =>
+          `<button class="geo-result" onclick="pickPlace(${i})">${esc(x.name)}${x.admin1 ? ', ' + esc(x.admin1) : ''} (${esc(x.country_code || '')})</button>`).join('')
+          || `<span class="muted">${esc(t('NO_RESULTS'))}</span>`;
+      } catch (e) { $('placeResults').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+    }
+    // ---- home location: keyless Leaflet map (OSM tiles) ---------------
+    let map = null, marker = null, picked = null;
+    function initMap() {
+      if (!window.L) return; // vendored lib missing — the search list still works
+      map = L.map('map', { attributionControl: true }).setView([50, 12], 4);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(map);
+      L.Icon.Default.mergeOptions({ imagePath: './vendor/images/' });
+      map.on('click', (e) => showPick(e.latlng));
+      $('btnGeolocate').hidden = !navigator.geolocation;
+    }
+    function showPick(latlng) {
+      if (!map) return;
+      picked = { latitude: latlng.lat, longitude: latlng.lng };
+      if (marker) marker.setLatLng(latlng); else marker = L.marker(latlng).addTo(map);
+      $('mapPick').hidden = false;
+      $('mapPickInfo').textContent = `${picked.latitude.toFixed(5)}, ${picked.longitude.toFixed(5)}`;
+    }
+    window.pickPlace = async (i) => {
+      const place = window.__geoResults[i];
+      try {
+        const r = await fetch(`${API}/place`, { method: 'POST', headers: headers(), body: JSON.stringify(place) });
+        const out = await r.json();
+        if (!r.ok) throw new Error(out.message || out.error || r.status);
+        mapPickHide();
+        editorOpen = false;
+        if (map && place.latitude != null) map.panTo([place.latitude, place.longitude]);
+        await refresh();
+      } catch (e) { $('placeMsg').textContent = e.message; $('placeMsg').className = 'err'; }
+    };
+    $('btnMapSet').addEventListener('click', async () => {
+      if (!picked) return;
+      try {
+        const r = await fetch(`${API}/place`, { method: 'POST', headers: headers(), body: JSON.stringify(picked) });
+        const out = await r.json();
+        if (!r.ok) throw new Error(out.message || out.error || r.status);
+        $('mapPickInfo').textContent = out.location ? `${out.location.name}${out.location.admin1 ? ', ' + out.location.admin1 : ''}` : '';
+        $('placeMsg').textContent = t('SAVED');
+        $('placeMsg').className = 'ok';
+        mapPickHide();
+        editorOpen = false;
+        await refresh();
+      } catch (e) { $('placeMsg').textContent = e.message; $('placeMsg').className = 'err'; }
+    });
+    function mapPickHide() { $('mapPick').hidden = true; picked = null; setTimeout(() => { $('placeMsg').textContent = ''; }, 2500); }
+    $('btnGeolocate').addEventListener('click', () => {
+      if (!navigator.geolocation) return;
+      $('placeMsg').textContent = t('LOCATING');
+      $('placeMsg').className = 'muted';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { showPick({ lat: pos.coords.latitude, lng: pos.coords.longitude }); if (map) map.setView([pos.coords.latitude, pos.coords.longitude], 13); },
+        (err) => { $('placeMsg').textContent = err.message; $('placeMsg').className = 'err'; },
+        { enableHighAccuracy: false, timeout: 15000 },
+      );
+    });
+    $('btnSearch').addEventListener('click', search);
+    $('placeQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+    // the map initializes on demand (updatePlaceUI) — no eager tile load
+
+    // ---- alarms --------------------------------------------------------------
+    function renderAlarms() {
+      const rows = (statusData.alarms || []).map((a) => {
+        const wd = a.weekdays && a.weekdays.length ? a.weekdays.map((d) => t(['WD_MON', 'WD_TUE', 'WD_WED', 'WD_THU', 'WD_FRI', 'WD_SAT', 'WD_SUN'][d - 1])).join(',') : '';
+        const rep = a.repeat === 'weekdays' ? (a.weekdays && a.weekdays.length ? wd : t('REP_WEEKDAYS')) : a.repeat === 'daily' ? t('REP_DAILY') : t('REP_ONCE');
+        return `<tr><td>${esc(a.time)}</td><td>${esc(rep)}</td><td>${esc(a.label || '')}${a.done ? ` <span class="muted">${esc(t('DONE'))}</span>` : ''}</td>
+          <td><button class="danger" onclick="delAlarm('${esc(a.id)}')">${esc(t('BTN_DEL'))}</button></td></tr>`;
+      }).join('');
+      $('alTable').innerHTML = rows || `<tr><td class="muted">${esc(t('EMPTY'))}</td></tr>`;
+    }
+    window.delAlarm = async (id) => {
+      await fetch(`${API}/alarm?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: headers() });
+      await refresh();
+    };
+    $('alRepeat').addEventListener('change', () => { $('wdRow').hidden = $('alRepeat').value !== 'weekdays'; });
+    $('btnAddAlarm').addEventListener('click', async () => {
+      const repeat = $('alRepeat').value;
+      const wd = [...document.querySelectorAll('#wdRow input:checked')].map((i) => Number(i.value));
+      const body = { time: $('alTime').value, label: $('alLabel').value, repeat, weekdays: repeat === 'weekdays' ? wd : undefined };
+      const r = await fetch(`${API}/alarm`, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+      const out = await r.json();
+      $('alMsg').textContent = r.ok ? t('SAVED') : (out.message || out.error || r.status);
+      $('alMsg').className = r.ok ? 'ok' : 'err';
+      if (r.ok) { $('alLabel').value = ''; await refresh(); }
+    });
+
+    // ---- birthdays -----------------------------------------------------------
+    function renderBirthdays() {
+      const rows = (statusData.birthdays || []).map((b) =>
+        `<tr><td>${esc(b.name)}</td><td>${esc(b.y ? b.y : '')}</td><td>${esc(b.nextKey)}</td><td>${esc(due(b.inDays))}</td>
+         <td><button class="danger" onclick="delBd('${esc(b.name)}')">${esc(t('BTN_DEL'))}</button></td></tr>`).join('');
+      $('bdTable').innerHTML = rows || `<tr><td class="muted">${esc(t('EMPTY'))}</td></tr>`;
+    }
+    window.delBd = async (name) => {
+      await fetch(`${API}/birthday?name=${encodeURIComponent(name)}`, { method: 'DELETE', headers: headers() });
+      await refresh();
+    };
+    $('btnAddBd').addEventListener('click', async () => {
+      const r = await fetch(`${API}/birthday`, { method: 'POST', headers: headers(), body: JSON.stringify({ name: $('bdName').value, date: $('bdDate').value }) });
+      const out = await r.json();
+      $('bdMsg').textContent = r.ok ? t('SAVED') : (out.message || out.error || r.status);
+      $('bdMsg').className = r.ok ? 'ok' : 'err';
+      if (r.ok) { $('bdName').value = ''; $('bdDate').value = ''; await refresh(); }
+    });
+    $('btnImport').addEventListener('click', async () => {
+      const r = await fetch(`${API}/birthdays/import`, { method: 'POST', headers: headers(), body: JSON.stringify({ text: $('importText').value }) });
+      const out = await r.json();
+      $('importMsg').textContent = r.ok ? out.message : (out.message || out.error || r.status);
+      $('importMsg').className = r.ok ? 'ok' : 'err';
+      if (r.ok) { $('importText').value = ''; await refresh(); }
+    });
+    $('importFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      $('importText').value = (await f.text()).slice(0, 200000);
+    });
+
+    // ---- holidays ------------------------------------------------------------
+    function renderHolidaysIntro() {
+      const rows = statusData.nextHolidays || [];
+      $('holPlace').textContent = statusData.location ? `${statusData.location.name} (${statusData.location.countryCode || ''})` : '';
+      $('holTable').innerHTML = rows.slice(0, 5).map((h) =>
+        `<tr><td>${esc(h.date)}</td><td>${esc(h.localName || h.name)}</td><td class="muted">${esc(due(h.inDays))}</td></tr>`).join('')
+        || `<tr><td class="muted">${esc(t('EMPTY'))}</td></tr>`;
+    }
+    $('btnHolidays').addEventListener('click', async () => {
+      if (!statusData.location || !statusData.location.countryCode) { renderHolidaysIntro(); return; }
+      try {
+        const r = await fetch(`${API}/status`, { headers: headers() });
+        statusData = await r.json(); // holidays render from the snapshot's year
+        renderHolidaysIntro();
+      } catch (e) { /* best effort */ }
+    });
+
+    // ---- push language -------------------------------------------------------
+    $('saveLang').addEventListener('click', async () => {
+      const r = await fetch(`${API}/notify-lang`, { method: 'POST', headers: headers(), body: JSON.stringify({ lang: $('notifyLang').value }) });
+      $('langMsg').textContent = r.ok ? t('SAVED') : '—';
+      setTimeout(() => { $('langMsg').textContent = ''; }, 2500);
+    });
+
+    window.addEventListener('holaiT:lang', () => refresh());
+    holaiT.ready.then(() => {
+      // hydrate from the cached snapshot first — the address and all the
+      // rest show instantly on repeat visits, then the fresh fetch lands
+      try {
+        const cached = JSON.parse(localStorage.getItem('orbit_status') || 'null');
+        if (cached && cached.date) { statusData = cached; renderAll(); }
+      } catch { /* no cache yet */ }
+      refresh();
+    });
+    setInterval(refresh, 60000);
+    // reflect an already-set home on the map once everything is loaded
+    setTimeout(() => {
+      const loc = statusData && statusData.location;
+      if (map && loc && marker == null) {
+        marker = L.marker([loc.latitude, loc.longitude]).addTo(map);
+        map.setView([loc.latitude, loc.longitude], 11);
+      }
+    }, 800);
+  </script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

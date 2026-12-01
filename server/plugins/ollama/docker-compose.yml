@@ -1,0 +1,33 @@
+# Ollama sidecar for the "ollama" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the service joins the holai network and is reachable as
+# http://ollama-local:11434. Standalone for development:
+#   docker compose -f server/plugins/ollama/docker-compose.yml -p holai up -d
+#
+# GPU: append sibling docker-compose.gpu.yml when an NVIDIA
+# GPU is present — the installer does it automatically.
+#
+# The service is named ollama-local so it never clashes with the optional
+# profile "llm" ollama in docker-compose.yml. A bare-metal core ("npm start")
+# starts this file itself (ide computable via the docker CLI, no socket).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  ollama-local:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "127.0.0.1:11434:11434"   # only useful for bare-metal cores; inside the project the core reaches the service by name
+    volumes:
+      - ollama-local-data:/root/.ollama
+
+volumes:
+  ollama-local-data:

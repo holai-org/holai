@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>holai — Composio</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 680px; }
+    code { font-size: 11.5px; background: hsl(240 6% 18%); padding: 1px 5px; border-radius: 5px; }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); margin-left: auto; }
+    input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 28%); background: transparent; color: inherit; font-size: 13px; width: 100%; }
+    /* explicit option colors — UA popups render white-on-white on the dark theme otherwise */
+    select option, select optgroup { background: hsl(240 6% 14%); color: hsl(0 0% 90%); }
+    select option:checked { background: hsl(240 6% 20%); color: hsl(0 0% 98%); }
+    .panel + .panel { margin-top: 12px; }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .panel { border: 1px solid hsl(240 6% 26%); border-radius: 12px; padding: 14px 16px; max-width: 780px; }
+    .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 220px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+    li:hover { background: hsl(240 6% 20%); }
+    .muted { opacity: 0.6; font-size: 12.5px; }
+    .st { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid hsl(240 6% 40%); }
+    .st.ACTIVE { color: hsl(140 65% 60%); border-color: hsl(140 65% 35%); }
+    .st.FAILED, .st.ERROR, .st.off { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    .banner { padding: 12px 16px; margin: 10px 0 14px; border-radius: 10px; background: hsl(35 90% 20%); max-width: 780px; font-size: 13px; }
+    .banner:empty { display: none; }
+    .banner.err { background: hsl(0 70% 22%); }
+    #chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+    .chip { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; cursor: pointer; font-size: 12.5px; max-width: 100%; }
+    .chip:hover { background: hsl(240 6% 22%); }
+    .chip.connected { border-color: hsl(140 65% 35%); }
+    .chip .ok { color: hsl(140 65% 60%); font-size: 11px; }
+    .chip img { width: 14px; height: 14px; border-radius: 3px; }
+    #log { font: 11.5px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; min-height: 18px; margin-top: 8px; }
+
+    /* the dashboard's common theme switch: html.light restores the white palette */
+    html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light code { background: hsl(240 6% 92%); }
+    html.light button.act { border-color: hsl(240 6% 78%); }
+    html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+    html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+    html.light input, html.light select { border-color: hsl(240 6% 80%); }
+    html.light select option, html.light select optgroup { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light select option:checked { background: hsl(240 6% 90%); color: hsl(240 10% 10%); }
+    html.light .panel { border-color: hsl(240 6% 88%); }
+    html.light li:hover { background: hsl(240 6% 94%); }
+    html.light .chip:hover { background: hsl(240 6% 94%); }
+    html.light .banner { background: hsl(35 95% 95%); }
+    html.light .banner.err { background: hsl(0 80% 96%); }
+  </style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Composio — online SaaS actions</h1>
+  <p class="hint" data-i18n="HINT">
+    This plugin lets the assistant act in online apps (gmail, slack, github, notion, todoist, …)
+    through the Composio platform. Set the <code>COMPOSIO_API_KEY</code> env variable
+    (dashboard → Settings → Env variables), then connect a toolkit below — each toolkit needs one account.
+  </p>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="panel" id="mypanel">
+    <h2 data-i18n="H_MYKEY">Your Composio key</h2>
+    <div class="muted" id="myline"></div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="myKey" data-i18n="LBL_MYKEY">Personal Composio API key — your own project on composio.dev</label>
+        <input id="myKey" data-i18n-ph="PH_KEY" placeholder="API key" />
+      </div>
+      <button class="act primary" id="mySave" data-i18n="BTN_SAVE">Save</button>
+      <button class="act" id="myClear" data-i18n="BTN_CLEAR">Remove</button>
+    </div>
+  </div>
+
+  <div class="panel" id="idpanel" hidden>
+    <h2 data-i18n="H_IDENTITIES">Identities (admin)</h2>
+    <div class="muted" id="houseLine"></div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="policy" data-i18n="LBL_POLICY">House-key fallback for members without their own key</label>
+        <select id="policy">
+          <option value="allow" data-i18n="OPT_ALLOW">allowed</option>
+          <option value="deny" data-i18n="OPT_DENY">denied</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="memId" data-i18n="LBL_ADDMEMBER">Add a member identity — user id plus their project API key</label>
+        <input id="memId" data-i18n-ph="PH_USERID" placeholder="holai user id, e.g. 3" />
+      </div>
+      <div class="grow"><input id="memKey" data-i18n-ph="PH_KEY" placeholder="API key" /></div>
+      <button class="act" id="memSet" data-i18n="BTN_APPLY">Apply</button>
+    </div>
+    <ul id="members"></ul>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="guestKey" data-i18n="LBL_GUEST_KEY">Guest identity API key (kept if left empty)</label>
+        <input id="guestKey" data-i18n-ph="PH_KEY" placeholder="API key" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="guestAllow" data-i18n="LBL_ALLOW">Guest allowlist — tool slags that guests may run (comma separated)</label>
+        <input id="guestAllow" data-i18n-ph="PH_ALLOW" placeholder="GDOCS_ADD_DOC_CONTENT, …" />
+      </div>
+      <button class="act" id="guestSet" data-i18n="BTN_APPLY">Apply</button>
+      <button class="act danger" id="guestClear" data-i18n="BTN_CLEAR">Remove</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_ACCOUNTS">Connected toolkits</h2>
+    <ul id="accounts"></ul>
+
+    <h2 data-i18n="H_AVAILABLE">Available toolkits</h2>
+    <div class="row">
+      <div class="grow"><input id="kitFilter" data-i18n-ph="PH_FILTER" placeholder="Filter by name…" /></div>
+    </div>
+    <div id="chips" class="chips"></div>
+
+    <h2 data-i18n="H_CONNECT">Connect a toolkit</h2>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="slug" data-i18n="LBL_SLUG">Toolkit slug (lowercase, e.g. gmail, slack, github)</label>
+        <input id="slug" list="kitOptions" data-i18n-ph="PH_SLUG" placeholder="e.g. gmail" />
+        <datalist id="kitOptions"></datalist>
+      </div>
+      <button class="act primary" id="connect" data-i18n="BTN_CONNECT">Connect…</button>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
+  <script>
+    const BASE = '/api/v1/plugins/composio';
+    const TOKEN_KEY = 'holai_token';
+    const CHIP_LIMIT = 60; // keep the DOM sane; the input's datalist still holds every slug
+    const t = (k, v) => window.holaiT.t(k, v);
+
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`,
+      'content-type': 'application/json',
+    });
+
+    async function api(path, init = {}) {
+      const resp = await fetch(BASE + path, { ...init, headers: headers() });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.error || `${resp.status} ${resp.statusText}`);
+      return body;
+    }
+
+    const log = (s) => { document.getElementById('log').textContent = s; };
+
+    function banner(text, err) {
+      const b = document.getElementById('banner');
+      b.className = 'banner' + (err ? ' err' : '');
+      b.textContent = text || '';
+    }
+
+    let lastKits = [];
+    let lastConnected = new Set();
+
+    function renderChips() {
+      const host = document.getElementById('chips');
+      host.innerHTML = '';
+      const dl = document.getElementById('kitOptions');
+      dl.innerHTML = '';
+      const filter = document.getElementById('kitFilter').value.trim().toLowerCase();
+      let shown = 0;
+      for (const k of lastKits) {
+        const opt = document.createElement('option');
+        opt.value = k.slug;
+        opt.label = k.name;
+        dl.appendChild(opt);
+        const hay = `${k.slug} ${k.name || ''}`.toLowerCase();
+        if (filter && !hay.includes(filter)) continue;
+        if (shown++ >= CHIP_LIMIT) break;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip' + (lastConnected.has(k.slug) ? ' connected' : '');
+        chip.textContent = k.name || k.slug;
+        chip.title = `${k.slug} — ${t('BTN_CONNECT')}`;
+        const slugTag = document.createElement('span');
+        slugTag.className = 'muted';
+        slugTag.textContent = k.slug;
+        chip.append(slugTag);
+        if (lastConnected.has(k.slug)) {
+          const ok = document.createElement('span');
+          ok.className = 'ok';
+          ok.textContent = '✓ ' + t('S_CONNECTED');
+          chip.append(ok);
+        }
+        chip.onclick = () => {
+          document.getElementById('slug').value = k.slug;
+          document.getElementById('slug').focus();
+        };
+        host.appendChild(chip);
+      }
+      if (!shown) {
+        const more = document.createElement('span');
+        more.className = 'muted';
+        more.textContent = filter ? t('NO_MATCH') : t('CHIPS_EMPTY');
+        host.appendChild(more);
+      }
+    }
+
+    function render(status, accounts, kits) {
+      banner('');
+      if (!status.configured) {
+        banner(t('NOT_CONFIGURED'), true);
+      }
+      const ul = document.getElementById('accounts');
+      ul.innerHTML = '';
+      if (!(accounts || []).length) {
+        const li = document.createElement('li');
+        li.className = 'muted';
+        li.textContent = t('NONE');
+        ul.appendChild(li);
+      }
+      lastConnected = new Set();
+      lastKits = kits || lastKits;
+      for (const a of accounts || []) {
+        lastConnected.add(a.toolkit);
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = a.toolkit;
+        const st = document.createElement('span');
+        st.className = 'st ' + (a.disabled ? 'off' : a.status);
+        st.textContent = a.disabled ? 'disabled' : a.status;
+        const when = document.createElement('span');
+        when.className = 'muted';
+        when.textContent = new Date(a.createdAt).toLocaleDateString();
+        const del = document.createElement('button');
+        del.className = 'act danger';
+        del.textContent = t('BTN_REMOVE');
+        del.onclick = async () => {
+          try {
+            await api('/accounts?id=' + encodeURIComponent(a.id), { method: 'DELETE' });
+            log(t('LOG_REMOVED'));
+            await load();
+          } catch (err) { log(err.message); }
+        };
+        li.append(name, st, when, del);
+        ul.appendChild(li);
+      }
+      renderChips();
+    }
+
+    async function load() {
+      try {
+        const statusFetched = await api('/status');
+        const data = await api('/accounts').catch(() => ({ accounts: [] }));
+        const kits = statusFetched.configured ? await api('/kits').catch(() => []) : [];
+        render(statusFetched, data.accounts, kits.kits || []);
+      } catch (err) {
+        banner(err.message, true);
+      }
+    }
+
+    let poll = null;
+    async function connect() {
+      const slug = document.getElementById('slug').value.trim().toLowerCase();
+      if (!slug) { log(t('PH_SLUG')); return; }
+      try {
+        stopPoll();
+        const { redirectUrl, connectionId } = await api('/connect', {
+          method: 'POST',
+          body: JSON.stringify({ toolkit: slug }),
+        });
+        log(t('LOG_LINK_OPEN'));
+        window.open(redirectUrl, '_blank', 'noopener');
+        let left = 22; // ~90 s of 4 s
+        poll = setInterval(async () => {
+          if (--left <= 0) { stopPoll(); log(t('LOG_LINK_EXPIRED')); }
+          try {
+            const { accounts } = await api('/accounts');
+            const hit = accounts.find((a) => a.id === connectionId);
+            if (hit) {
+              stopPoll();
+              log(hit.status === 'ACTIVE' ? t('LOG_CONNECTED') : `${notConnected(hit.status)}`);
+              load();
+            }
+          } catch { /* keep polling through the transient 5xx */ }
+        }, 4000);
+      } catch (err) { log(err.message); }
+    }
+    function notConnected(s) { return t('LOG_NOT_CONNECTED') + ' (' + s + ')'; }
+    function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+    document.getElementById('connect').onclick = connect;
+    document.getElementById('kitFilter').addEventListener('input', renderChips);
+
+    // ---- identity panels -------------------------------------------------
+    const myline = () => document.getElementById('myline');
+
+    function srcText(s, m) {
+      const base = { own: t('SRC_OWN'), house: t('SRC_HOUSE'), guest: t('SRC_GUEST'), '': t('SRC_NONE') }[s] || t('SRC_NONE');
+      return m ? `${base} · ${m}` : base;
+    }
+
+    async function saveMyKey() {
+      const key = document.getElementById('myKey').value.trim();
+      try {
+        if (!key) { log(t('ERR_KEY_EMPTY')); return; }
+        await api('/my-key', { method: 'PUT', body: JSON.stringify({ apiKey: key }) });
+        log(t('LOG_MYKEY_SAVED'));
+        document.getElementById('myKey').value = '';
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    }
+
+    async function clearMyKey() {
+      try {
+        await api('/my-key', { method: 'DELETE' });
+        log(t('LOG_MYKEY_REMOVED'));
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    }
+
+    document.getElementById('mySave').onclick = saveMyKey;
+    document.getElementById('myClear').onclick = clearMyKey;
+
+    function renderIdentities(data) {
+      const panel = document.getElementById('idpanel');
+      panel.hidden = false;
+      document.getElementById('houseLine').textContent =
+        `COMPOSIO_API_KEY: ${data.house.keyMask || ' —'} · ${data.house.user} · policy: ${data.policy}`;
+      document.getElementById('policy').value = data.policy;
+      const ul = document.getElementById('members');
+      ul.innerHTML = '';
+      for (const m of data.users || []) {
+        const li = document.createElement('li');
+        li.textContent = `${m.userId} → ${m.composioUser} · ${m.keyMask}`;
+        const del = document.createElement('button');
+        del.className = 'act danger';
+        del.textContent = t('BTN_CLEAR');
+        del.onclick = async () => {
+          try {
+            await api('/identities?userId=' + encodeURIComponent(m.userId), { method: 'DELETE' });
+            log(t('LOG_IDENT_CLEARED'));
+            await loadIdentity();
+          } catch (err) { log(err.message); }
+        };
+        li.append(del);
+        ul.appendChild(li);
+      }
+      const g = data.guest;
+      document.getElementById('guestAllow').value = (g ? (g.allow || []).join(', ') : '');
+      document.getElementById('guestAllow').dataset.gotKey = g ? '1' : '';
+    }
+
+    document.getElementById('policy').onchange = async (e) => {
+      try {
+        await api('/identities', { method: 'PUT', body: JSON.stringify({ policy: e.target.value }) });
+        log(t('LOG_POLICY'));
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    };
+    document.getElementById('memSet').onclick = async () => {
+      const userId = document.getElementById('memId').value.trim();
+      const apiKey = document.getElementById('memKey').value.trim();
+      if (!userId || !apiKey) { log(t('ERR_IDENT_EMPTY')); return; }
+      try {
+        await api('/identities', { method: 'PUT', body: JSON.stringify({ userId, apiKey }) });
+        log(t('LOG_IDENT_SET'));
+        document.getElementById('memId').value = '';
+        document.getElementById('memKey').value = '';
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    };
+    document.getElementById('guestSet').onclick = async () => {
+      const apiKey = document.getElementById('guestKey').value.trim();
+      const allow = document.getElementById('guestAllow').value.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!apiKey && document.getElementById('guestAllow').dataset.gotKey !== '1') { log(t('ERR_KEY_EMPTY')); return; }
+      try {
+        await api('/identities', { method: 'PUT', body: JSON.stringify({ guest: true, apiKey, allow }) });
+        log(t('LOG_IDENT_SET'));
+        document.getElementById('guestKey').value = '';
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    };
+    document.getElementById('guestClear').onclick = async () => {
+      try {
+        await api('/identities?guest=1', { method: 'DELETE' });
+        log(t('LOG_IDENT_CLEARED'));
+        await loadIdentity();
+      } catch (err) { log(err.message); }
+    };
+
+    async function loadIdentity() {
+      let st = null;
+      try { st = await api('/status'); } catch (err) {
+        document.getElementById('mypanel').hidden = true; // guest role dashboard view
+      }
+      if (st) {
+        document.getElementById('mypanel').hidden = false;
+        myline().textContent = `${t('YOUR_IDENTITY')}: ${srcText(st.source, st.keyMask)}`
+          + (st.allow ? ` · ${t('ALLOW_COUNT', { count: st.allow.length })}` : '');
+      }
+      try {
+        const ids = await api('/identities');
+        renderIdentities(ids);
+      } catch { /* 403 — non-admin: keep the panel hidden */ }
+    }
+
+    addEventListener('storage', (e) => { if (e.key === 'holai_theme') applyTheme(); });
+    addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(); });
+    function applyTheme() {
+      document.documentElement.classList.toggle('light', localStorage.getItem('holai_theme') === 'light');
+    }
+    applyTheme();
+
+    window.holaiT.ready.then(() => { applyTheme(); load(); loadIdentity(); });
+  </script>
+</body>
+</html>

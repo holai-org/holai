@@ -1,0 +1,12 @@
+{
+  "name": "holai-plugin-tuya",
+  "version": "0.3.0",
+  "description": "holai plugin: Tuya ecosystem device control through the Tuya IoT cloud (lights, sockets, curtains, fans, AC, locks, scenes)",
+  "keywords": [
+    "holai-plugin"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
+}

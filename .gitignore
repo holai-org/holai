@@ -1,0 +1,48 @@
+# Downloaded models (piper voices etc.) — rebuilt by the setup steps, never pushed
+/ai-models/
+
+# Node / npm dependencies and builds
+node_modules/
+/server/dashboard/dist/
+
+# Local environment / secrets
+.env
+.env.*
+# ...except the tracked examples with safe defaults only
+!.env.example
+!.env.dev
+
+# Runtime data (generated locally)
+/server/data/
+/server/server/
+/server/holai.db
+/server/holai.db-wal
+/server/holai.db-shm
+/hub/data/
+
+# Local databases (SQLite etc.)
+*.db
+*.db-wal
+*.db-shm
+*.db.pending
+*.sqlite
+*.sqlite3
+
+# Logs and test residue
+*.log
+
+*.err
+__pycache__/
+.ruff_cache/
+.tmp*/
+
+# Windows device-named junk (a stray "nul" file)
+nul
+
+# Local env backups (secrets) — never push
+.env.bak*
+server/.env*
+
+# Plugin lifecycle staging dirs (created by PluginUpdater at runtime)
+/server/plugins/.versions/
+/server/plugins/.staging/

@@ -1,0 +1,8 @@
+node_modules/
+data/
+dashboard/node_modules/
+dashboard/dist/
+holai.db
+holai.db-wal
+holai.db-shm
+*.log

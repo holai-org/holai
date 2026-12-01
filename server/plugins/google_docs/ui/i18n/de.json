@@ -1,0 +1,20 @@
+{
+  "TITLE": "Google Dokumente/Tabellen",
+  "HINT": "Verbinde Google-Konten; der Agent legt Daten darin unter ihrem Namen ab (\"schreib diese Rechnung in meine Tabelle\"). Mehrere Konten sind erlaubt — gib jedem unten einen kurzen Namen.",
+  "LABEL_NAME": "Kontoname (Bezeichnung) für die nächste Verbindung",
+  "PH_ACCOUNT": "z. B. privat / Arbeit / Rechnungen",
+  "BTN_CONNECT": "Google verbinden",
+  "LABEL_ACCOUNTS": "Verbundene Konten",
+  "LOADING": "lädt…",
+  "NO_ACCOUNTS": "noch keine Konten verbunden",
+  "BTN_RECONNECT": "Neu verbinden",
+  "BTN_DISCONNECT": "Trennen",
+  "SINCE": "seit",
+  "NOT_CONFIGURED": "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET sind noch nicht gesetzt — siehe den Setup-Block unten.",
+  "SETUP_P1": "Ersteinrichtung (einmal pro Zuhause): Erstelle ein Google-Cloud-Projekt, aktiviere die Google-Docs-, Google-Sheets- und Google-Drive-API, erstelle OAuth-Zustimmungsdaten (Typ Webanwendung) und erlaube diese Weiterleitungs-URI:",
+  "SETUP_P2": "Trage dann GOOGLE_CLIENT_ID und GOOGLE_CLIENT_SECRET im Umgebungsvariablen-Bildschirm ein (Dashboard → Einstellungen). Im Testmodus muss das Konto in der Google-Cloud-Konsole als Testnutzer hinzugefügt sein.",
+  "SETUP_BOTH": "Diese EINE Redirect-Adresse teilen sich alle holai Google-Plugins (Dokumente/Tabellen, Kameras…) — trage sie exakt so unter „Authorized redirect URIs\" in der Google-Cloud-Konsole ein.",
+  "CLICK_COPY": "Klick zum Kopieren",
+  "COPIED": "kopiert ✓",
+  "POPUP_BLOCKED": "Das Pop-up wurde blockiert — erlaube Pop-ups für diese Seite und drücke erneut „Verbinden\"."
+}

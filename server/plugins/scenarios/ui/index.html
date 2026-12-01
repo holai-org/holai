@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>holai — Scenarios</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 760px; }
+    details > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 14px 0 6px; user-select: none; }
+    details > summary::marker { color: hsl(240 6% 60%); }
+    code { font-size: 11.5px; background: hsl(240 6% 18%); padding: 1px 5px; border-radius: 5px; }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    button.act.small { padding: 3px 9px; font-size: 12px; }
+    button.act:disabled { opacity: 0.4; cursor: default; }
+    input, select, textarea { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 28%); background: transparent; color: inherit; font-size: 13px; width: 100%; }
+    select option { background: hsl(240 6% 14%); color: hsl(0 0% 90%); }
+    select option:checked { background: hsl(240 6% 20%); color: hsl(0 0% 98%); }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 170px; }
+    .row .narrow { width: 110px; flex: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; margin-top: 10px; }
+    .card { border: 1px solid hsl(240 6% 26%); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .card.off { opacity: 0.55; }
+    .card .head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+    .card .name { font-weight: 600; overflow-wrap: anywhere; }
+    .card .line { font-size: 12px; opacity: 0.8; }
+    .card .line b { font-weight: 600; }
+    .chip { display: inline-block; font-size: 11.5px; border: 1px solid hsl(240 6% 32%); border-radius: 999px; padding: 1px 9px; margin: 1px 3px 1px 0; }
+    .st { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid hsl(240 6% 40%); white-space: nowrap; }
+    .st.on { color: hsl(140 65% 60%); border-color: hsl(140 65% 35%); }
+    .st.off { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    .banner { padding: 12px 16px; margin: 10px 0 0; border-radius: 10px; background: hsl(35 90% 20%); max-width: 780px; font-size: 13px; white-space: pre-wrap; }
+    .banner:empty { display: none; }
+    .banner.err { background: hsl(0 70% 22%); }
+    .modal { position: fixed; inset: 0; background: hsl(0 0% 0% / 0.65); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; z-index: 50; overflow: auto; }
+    .modal .mbox { background: hsl(240 10% 8%); border: 1px solid hsl(240 6% 30%); border-radius: 12px; padding: 16px; max-width: 860px; width: 100%; }
+    .modal h3 { margin: 0 0 8px; font-size: 14.5px; }
+    html.light body { background: hsl(0 0% 98%); color: hsl(240 6% 10%); }
+    html.light code { background: hsl(240 6% 92%); }
+    html.light button.act { border-color: hsl(240 6% 78%); }
+    html.light button.act.primary { background: hsl(240 6% 12%); color: white; }
+    html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 76%); }
+    html.light select option { background: hsl(0 0% 100%); color: hsl(240 6% 10%); }
+    html.light .card, html.light .modal .mbox { border-color: hsl(240 6% 85%); }
+    html.light .modal .mbox { background: hsl(0 0% 100%); }
+    html.light .chip { border-color: hsl(240 6% 70%); }
+    [hidden] { display: none !important; }
+    .muted:empty { display: none; }
+  </style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Scenarios — home automations</h1>
+  <p class="hint" data-i18n="HINT">WHEN a device reading crosses a threshold, a schedule hits, or you say the scenario's phrase — THEN the action cascade runs (switch devices, waits between steps, pushes, any tool). Scenarios also work by voice: "make a scenario …", "run …", or just the phrase itself.</p>
+  <div class="banner" id="banner"></div>
+
+  <div class="row" style="margin-top: 12px;">
+    <button class="act primary" id="btnNew" data-i18n="BTN_NEW">New scenario</button>
+    <button class="act" id="btnReload" data-i18n="BTN_RELOAD">Reload</button>
+    <span class="muted" id="regInfo" style="align-self: center;"></span>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <details>
+    <summary data-i18n="H_SETTINGS">Settings (admin)</summary>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="setProviders" data-i18n="LBL_PROVIDERS">Device provider tools (comma-separated)</label>
+        <input id="setProviders" data-i18n-ph="PH_PROVIDERS" placeholder="tuya" />
+      </div>
+      <div class="narrow">
+        <label class="lbl" for="setCheck" data-i18n="LBL_CHECK">Check every (s)</label>
+        <input id="setCheck" type="number" min="10" max="300" />
+      </div>
+      <button class="act" id="btnSaveSet" data-i18n="BTN_SAVE_SETTINGS">Save settings</button>
+    </div>
+  </details>
+
+  <!-- editor -->
+  <div class="modal" id="editor" hidden>
+    <div class="mbox">
+      <h3 id="edTitle" data-i18n="ED_TITLE">Scenario</h3>
+      <details>
+        <summary data-i18n="ED_HOW">How to use</summary>
+        <p class="hint" style="margin:6px 0 0;" data-i18n="ED_DESC">Manual mode — build the automation field by field. Triggers: a device condition fires ONCE when the reading enters the condition (e.g. "temperature < 22" fires when it drops below — so a thermostat is TWO scenarios: one turns the plug on below 22, the other off above 24; a guard like "plug is off" makes each act only when a change is needed); "daily at" runs once a day at the set time (optional weekdays); "every N min" re-runs the cascade on an interval — device conditions do NOT need polling, they are checked automatically every tick; "manual" is run by voice phrase or the Run button. Guards: extra device checks or a time window that must all hold when the trigger fires. "Hold for (s)": the condition must stay true this many seconds before firing (0 = immediately). Cooldown (s): the minimum pause between two automatic firings. All durations are in seconds. Device lists show online devices only; attributes come from the device itself; actions target only controllable devices (plugs, lamps, valves) — sensors are watched, not switched — and one cascade can also run another scenario.</p>
+      </details>
+      <div class="row">
+        <div class="grow">
+          <label class="lbl" for="edName" data-i18n="LBL_NAME">Name (also the voice phrase)</label>
+          <input id="edName" />
+        </div>
+        <div class="grow">
+          <label class="lbl" for="edPhrases" data-i18n="LBL_PHRASES">Extra voice aliases (comma-separated)</label>
+          <input id="edPhrases" />
+        </div>
+      </div>
+      <div class="row">
+        <div class="narrow">
+          <label class="lbl" for="edTriggerType" data-i18n="LBL_TRIGGER">Trigger</label>
+          <select id="edTriggerType">
+            <option value="manual" data-i18n="TRG_MANUAL">manual</option>
+            <option value="condition" data-i18n="TRG_CONDITION">device condition</option>
+            <option value="daily" data-i18n="TRG_DAILY">daily at</option>
+            <option value="interval" data-i18n="TRG_INTERVAL">every N min</option>
+          </select>
+        </div>
+        <div class="grow" id="trgCondBox" hidden>
+          <div class="row" style="margin:0;">
+            <div class="narrow"><label class="lbl" for="edProvider" data-i18n="LBL_PROVIDER">Provider</label><select id="edProvider"></select></div>
+            <div class="grow"><label class="lbl" for="edDevice" data-i18n="LBL_DEVICE">Device</label><select id="edDevice"></select></div>
+            <div class="grow"><label class="lbl" for="edAttr" data-i18n="LBL_ATTR">Attribute</label><select id="edAttr"></select></div>
+            <div class="narrow"><label class="lbl" for="edOp" data-i18n="LBL_OP">Op</label><select id="edOp"></select></div>
+            <div class="narrow"><label class="lbl" for="edValue" data-i18n="LBL_VALUE">Value</label><span id="edValueWrap"></span></div>
+          </div>
+          <div class="row" style="margin:0;">
+            <div class="narrow"><label class="lbl" for="edFor" data-i18n="LBL_FOR">Hold for (s)</label><input id="edFor" type="number" min="0" value="0" /></div>
+          </div>
+        </div>
+        <div class="grow" id="trgDailyBox" hidden>
+          <div class="row" style="margin:0;">
+            <div class="narrow"><label class="lbl" for="edTime" data-i18n="LBL_TIME">Time</label><input id="edTime" type="time" /></div>
+            <div class="grow"><label class="lbl" data-i18n="LBL_WEEKDAYS">Days</label><span id="edDays" class="row" style="margin:2px 0 0;"></span></div>
+          </div>
+        </div>
+        <div class="grow" id="trgIntervalBox" hidden>
+          <div class="narrow"><label class="lbl" for="edMinutes" data-i18n="LBL_MINUTES">Every (min)</label><input id="edMinutes" type="number" min="1" max="1440" value="30" /></div>
+        </div>
+      </div>
+      <label class="chk" style="display:flex; gap:5px; align-items:center; margin:6px 0 0; font-size:12px; opacity:0.75; cursor:pointer;">
+        <input type="checkbox" id="edShowOffline" style="width:auto;" />
+        <span data-i18n="LBL_SHOW_OFFLINE">Include offline devices</span>
+      </label>
+      <label class="lbl" data-i18n="LBL_CONDITIONS">Guards — all must hold when the trigger fires</label>
+      <div id="edConds"></div>
+      <button class="act small" id="btnAddCond" data-i18n="BTN_ADD_COND">+ guard</button>
+      <label class="lbl" data-i18n="LBL_ACTIONS">Actions — run in order</label>
+      <div id="edActions"></div>
+      <button class="act small" id="btnAddAction" data-i18n="BTN_ADD_ACTION">+ action</button>
+      <div class="banner" id="edReport" style="margin-top:8px;"></div>
+      <div class="row" style="margin-top: 10px; flex-wrap: nowrap;">
+        <div class="narrow"><label class="lbl" for="edCooldown" data-i18n="LBL_COOLDOWN">Cooldown (s)</label><input id="edCooldown" type="number" min="0" value="300" /></div>
+        <label class="chk" style="display:flex; gap:5px; align-items:center; white-space:nowrap; padding-bottom:7px; cursor:pointer;">
+          <input type="checkbox" id="edDry" checked style="width:auto;" />
+          <span data-i18n="LBL_DRY">dry run</span>
+        </label>
+        <button class="act" id="btnDebug" data-i18n="BTN_DEBUG">Debug</button>
+        <span style="flex:1"></span>
+        <label class="chk" style="display:flex; gap:5px; align-items:center; white-space:nowrap; padding-bottom:7px; cursor:pointer;">
+          <input type="checkbox" id="edEnabled" checked style="width:auto;" />
+          <span data-i18n="LBL_ENABLED">enabled</span>
+        </label>
+        <button class="act" id="btnCancel" data-i18n="BTN_CANCEL">Cancel</button>
+        <button class="act primary" id="btnSave" data-i18n="BTN_SAVE">Save scenario</button>
+      </div>
+      <div class="banner err" id="edBanner" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
+  <script>
+    const t = window.holaiT.t;
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem('holai_token')}`,
+      'content-type': 'application/json',
+    });
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const $ = (id) => document.getElementById(id);
+
+    let scenarios = [];
+    let registry = { providers: [], devices: [] };
+    let settings = { providers: ['tuya'], checkSeconds: 20 };
+    let weekdays = [];
+    let showOffline = false;
+
+    function banner(msg, err) {
+      const b = $('banner');
+      b.textContent = msg || '';
+      b.className = 'banner' + (err ? ' err' : '');
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`/api/v1/plugins/scenarios${path}`, { headers: headers(), ...opts });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      return body;
+    }
+
+    /* ---------- registry helpers ---------- */
+
+    const devicesOf = (provider) => registry.devices.filter((d) => !provider || d.provider === provider);
+    const deviceRow = (provider, name) => devicesOf(provider).find((d) => d.name === name)
+      || devicesOf(provider).find((d) => d.id === name);
+
+    /** a device RENAMED since the scenario was saved still has its id: map
+     *  the stored old names to the current registry names for the editor
+     *  (display only — the save canonicalizes them on the server anyway) */
+    const healNames = (sc) => {
+      if (!sc) return sc;
+      const byId = new Map(registry.devices.map((d) => [d.id, d]));
+      for (const ref of [sc.trigger, ...(sc.conditions || []), ...(sc.actions || [])]) {
+        if (!ref || typeof ref !== 'object' || !ref.deviceId) continue;
+        const row = byId.get(ref.deviceId);
+        if (row && row.name !== ref.device) ref.device = row.name;
+      }
+      return sc;
+    };
+
+    /** what the selected attribute reads: boolean → on/off, number → numeric
+     *  comparison, string/unknown → equality only */
+    const attrKind = (row, code) => {
+      const v = row?.status?.[code];
+      if (typeof v === 'boolean') return 'bool';
+      if (typeof v === 'number') return 'num';
+      if (v !== undefined && v !== null) return 'str';
+      return null;
+    };
+
+    const opsFor = (kind) => kind === 'bool' || kind === 'str'
+      ? ['==', '!=']
+      : ['>', '<', '>=', '<=', '==', '!='];
+
+    /** commands that carry a value — the value field appears for these only */
+    const VALUE_CMDS = { brightness: 'num', color_temp: 'num', color: 'txt', position: 'num', speed: 'num', temp: 'num', mode: 'txt' };
+
+    /** current reading in real units (raw sensor ints are rescaled) */
+    const realReading = (row, code) => {
+      let v = row?.status?.[code];
+      const scale = Number(row?.scales?.[code]);
+      if (Number.isFinite(scale) && scale > 0 && typeof v === 'number') v = v / (10 ** scale);
+      return v;
+    };
+
+    /* ---------- summaries ---------- */
+
+    function triggerText(s) {
+      const tr = s.trigger || {};
+      if (tr.type === 'condition') {
+        return `${tr.device || '?'} · ${tr.attribute || '?'} ${tr.op || '?'} ${tr.value ?? ''}${Number(tr.forSeconds) > 0 ? ` · ${t('SUM_FOR')} ${tr.forSeconds}s` : ''}`;
+      }
+      if (tr.type === 'schedule') {
+        if (tr.kind === 'daily') {
+          const days = Array.isArray(tr.weekdays) && tr.weekdays.length ? ` · ${tr.weekdays.join(',')}` : '';
+          return `${t('TRG_DAILY')} ${tr.time || '?'}${days}`;
+        }
+        return `${t('TRG_INTERVAL')} ${tr.minutes || '?'} min`;
+      }
+      return t('TRG_MANUAL');
+    }
+
+    const guardText = (c) => c.window
+      ? `${t('SUM_WINDOW')} ${c.window.start}–${c.window.end}`
+      : `${c.device || '?'} · ${c.attribute || '?'} ${c.op || '?'} ${c.value ?? ''}`;
+
+    function actionText(a) {
+      if (a.type === 'device') return `${t('SUM_DEVICE')}: ${a.device} → ${a.command}${a.value !== undefined ? ` ${a.value}` : ''}`;
+      if (a.type === 'wait') return `${t('SUM_WAIT')}: ${a.seconds}s`;
+      if (a.type === 'notify') return `${t('SUM_NOTIFY')}: ${a.text}`;
+      if (a.type === 'tool') return `${t('SUM_TOOL')}: ${a.plugin}`;
+      if (a.type === 'scenario') return `${t('SUM_SCENARIO')}: ${a.name}`;
+      return a.type;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return `${d.toLocaleDateString()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    /** turns a /dryrun report into readable lines */
+    function fmtReport(rep) {
+      const lines = [rep.live ? t('DBG_LIVE') : t('DBG_DRY')];
+      lines.push(`${t('SUM_TRIGGER')}: ${rep.trigger.text}`);
+      if (rep.trigger.type === 'condition') {
+        if (rep.trigger.error) lines.push(`  ✗ ${rep.trigger.error}`);
+        else if (rep.trigger.actual === null || rep.trigger.actual === undefined) lines.push(`  ✗ ${t('DBG_NO_DATA')}`);
+        else lines.push(`  ${rep.trigger.ok ? '✓' : '✗'} ${rep.trigger.ok ? t('DBG_HOLDS') : t('DBG_NOT_HOLDS')} (${rep.trigger.code}: ${rep.trigger.actual})`);
+        if (rep.trigger.cooldownLeftS > 0) lines.push(`  ${t('DBG_COOLDOWN')}: ${rep.trigger.cooldownLeftS}s`);
+      } else if (rep.trigger.type === 'schedule' && rep.trigger.lastFiredAt) {
+        lines.push(`  ${t('SUM_LAST')}: ${fmtTime(rep.trigger.lastFiredAt)}`);
+      }
+      for (const g of rep.guards || []) {
+        const txt = g.kind === 'window'
+          ? `${t('SUM_WINDOW')} ${g.start}–${g.end}`
+          : `${g.device} · ${g.attribute} ${g.op} ${g.value}`;
+        const detail = g.error ? ` — ${g.error}` : ` — ${g.actual ?? t('DBG_NO_DATA')}`;
+        lines.push(`${g.ok ? '✓' : '✗'} ${t('SUM_GUARDS')}: ${txt}${detail}`);
+      }
+      (rep.actions || []).forEach((a, n) => {
+        const mark = a.error ? '✗' : '✓';
+        let txt;
+        if (a.type === 'device') txt = `${t('SUM_DEVICE')}: ${a.device} → ${a.command}${a.value !== undefined ? ` ${a.value}` : ''}`;
+        else if (a.type === 'wait') txt = `${t('SUM_WAIT')}: ${a.seconds}s`;
+        else if (a.type === 'notify') txt = `${t('SUM_NOTIFY')}: ${a.text || ''}`;
+        else if (a.type === 'tool') txt = `${t('SUM_TOOL')}: ${a.plugin}`;
+        else if (a.type === 'scenario') txt = `${t('SUM_SCENARIO')}: ${a.name}`;
+        else txt = a.type || '?';
+        lines.push(`${mark} ${n + 1}. ${a.dry && !rep.live ? `${t('DBG_WOULD')}: ` : ''}${txt}${a.error ? ` — ${a.error}` : ''}`);
+      });
+      return lines.join('\n');
+    }
+
+    /* ---------- list rendering ---------- */
+
+    function render() {
+      const box = $('cards');
+      box.innerHTML = '';
+      $('regInfo').textContent = registry.devices.length
+        ? t('REG_INFO').replace('{n}', registry.devices.length).replace('{p}', registry.providers.join(', '))
+        : t('REG_NONE');
+      if (!scenarios.length) {
+        box.innerHTML = `<div class="card"><div class="line">${esc(t('NO_SCENARIOS'))}</div></div>`;
+        return;
+      }
+      for (const s of scenarios) {
+        const card = document.createElement('div');
+        card.className = 'card' + (s.enabled === false ? ' off' : '');
+        const fired = s.lastFiredAt ? `${t('SUM_LAST')}: ${fmtTime(s.lastFiredAt)} · ×${s.firedCount || 0}` : t('SUM_NEVER');
+        card.innerHTML = `
+          <div class="head">
+            <span class="name">${esc(s.name)}</span>
+            <span class="st ${s.enabled === false ? 'off' : 'on'}">${esc(s.enabled === false ? t('ST_OFF') : t('ST_ON'))}</span>
+          </div>
+          <div class="line"><b>${esc(t('SUM_TRIGGER'))}:</b> ${esc(triggerText(s))}</div>
+          ${(s.conditions || []).length ? `<div class="line"><b>${esc(t('SUM_GUARDS'))}:</b> ${esc(s.conditions.map(guardText).join(' · '))}</div>` : ''}
+          <div class="line"><b>${esc(t('SUM_ACTIONS'))}:</b> ${(s.actions || []).map((a) => `<span class="chip">${esc(actionText(a))}</span>`).join('')}</div>
+          ${(s.phrases || []).length ? `<div class="line muted">${esc(t('SUM_PHRASES'))}: ${esc(s.phrases.join(', '))}</div>` : ''}
+          <div class="line muted">${esc(fired)}${s.lastError ? ` · ⚠ ${esc(s.lastError)}` : ''}</div>
+          <div class="row" style="margin:0;">
+            <button class="act small" data-run="${esc(s.id)}">${esc(t('BTN_RUN'))}</button>
+            <button class="act small" data-dbg="${esc(s.id)}">${esc(t('BTN_DEBUG'))}</button>
+            <button class="act small" data-toggle="${esc(s.id)}" data-on="${s.enabled === false ? 1 : 0}">${esc(s.enabled === false ? t('BTN_ENABLE') : t('BTN_DISABLE'))}</button>
+            <button class="act small" data-edit="${esc(s.id)}">${esc(t('BTN_EDIT'))}</button>
+            <button class="act small danger" data-del="${esc(s.id)}" style="margin-left:auto;">${esc(t('BTN_DELETE'))}</button>
+          </div>`;
+        box.appendChild(card);
+      }
+      box.querySelectorAll('[data-run]').forEach((b) => b.onclick = async () => {
+        try { await api('/run', { method: 'POST', body: JSON.stringify({ id: b.dataset.run }) }); banner(t('BANNER_RUN')); render(); }
+        catch (e) { banner(e.message, true); }
+      });
+      box.querySelectorAll('[data-dbg]').forEach((b) => b.onclick = async () => {
+        try {
+          const rep = await api('/dryrun', { method: 'POST', body: JSON.stringify({ id: b.dataset.dbg }) });
+          banner(fmtReport(rep.report), !rep.report.ok);
+        } catch (e) { banner(e.message, true); }
+      });
+      box.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = async () => {
+        try { await api('/toggle', { method: 'POST', body: JSON.stringify({ id: b.dataset.toggle, enabled: b.dataset.on === '1' }) }); await loadAll(); }
+        catch (e) { banner(e.message, true); }
+      });
+      box.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => openEditor(scenarios.find((s) => s.id === b.dataset.edit)));
+      box.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+        if (!confirm(t('CONFIRM_DELETE'))) return;
+        try { await api(`/scenarios?id=${encodeURIComponent(b.dataset.del)}`, { method: 'DELETE' }); await loadAll(); }
+        catch (e) { banner(e.message, true); }
+      });
+    }
+
+    /* ---------- editor ---------- */
+
+    function providerOptions(sel) {
+      const provs = [...new Set([...registry.providers, ...registry.devices.map((d) => d.provider), 'tuya'])];
+      sel.innerHTML = provs.map((p) => `<option>${esc(p)}</option>`).join('');
+    }
+
+    /** device dropdown: online devices only by default (showOffline lifts it);
+     *  the current selection always stays selectable even if filtered out */
+    function fillDeviceSelect(sel, provider, current, controllable = false) {
+      let opts = devicesOf(provider).filter((d) => showOffline || d.online);
+      if (controllable) opts = opts.filter((d) => Array.isArray(d.commands) && d.commands.length);
+      let html = opts.map((d) => `<option>${esc(d.name)}${d.online ? '' : ` (${t('ST_OFFLINE')})`}</option>`).join('');
+      const names = opts.map((d) => d.name);
+      if (current && !names.includes(current)) html += `<option>${esc(current)}</option>`;
+      sel.innerHTML = html;
+      if (current && [...sel.options].some((o) => o.value === current)) sel.value = current;
+    }
+
+    /** attribute dropdown = the codes this exact device reports */
+    function renderAttrOptions(sel, provider, deviceName, current) {
+      const row = deviceRow(provider, deviceName);
+      const keys = row ? Object.keys(row.status) : [];
+      let html = keys.map((k) => `<option>${esc(k)}</option>`).join('');
+      if (current && !keys.includes(current)) html += `<option>${esc(current)}</option>`;
+      sel.innerHTML = html;
+      sel.value = current && keys.includes(current) ? current : (keys[0] || (current || ''));
+    }
+
+    function setOps(sel, kind, current) {
+      const ops = opsFor(kind);
+      sel.innerHTML = ops.map((o) => `<option>${esc(o)}</option>`).join('');
+      sel.value = ops.includes(current) ? current : ops[0];
+    }
+
+    /** value field follows the attribute type: bool → true/false select,
+     *  number → numeric input, string/unknown → text */
+    function setValueField(wrap, kind, current, row, code) {
+      if (kind === 'bool') {
+        wrap.innerHTML = `<select class="vbool"><option value="true">true</option><option value="false">false</option></select>`;
+        const s = wrap.firstChild;
+        if (current !== undefined && current !== '') s.value = String(current).toLowerCase() === 'true' ? 'true' : 'false';
+        else if (typeof row?.status?.[code] === 'boolean') s.value = String(row.status[code]);
+      } else if (kind === 'num') {
+        const cur = realReading(row, code);
+        const ph = cur !== undefined && cur !== null ? String(Math.round(cur * 10) / 10) : '';
+        wrap.innerHTML = `<input class="vnum" type="number" step="any" placeholder="${esc(ph)}" />`;
+        if (current !== undefined && current !== '') wrap.firstChild.value = current;
+      } else {
+        wrap.innerHTML = `<input class="vtxt" />`;
+        if (current !== undefined && current !== '') wrap.firstChild.value = current;
+      }
+    }
+
+    function readValueField(wrap) {
+      const b = wrap.querySelector('.vbool');
+      if (b) return b.value === 'true';
+      const n = wrap.querySelector('.vnum');
+      if (n) {
+        if (n.value === '') return '';
+        const num = Number(n.value);
+        return Number.isFinite(num) ? num : n.value;
+      }
+      return wrap.querySelector('.vtxt')?.value ?? '';
+    }
+
+    /** wires provider → device → attribute → op → value for the trigger and
+     *  every guard row; attribute/op/value follow the selected device */
+    function wireCondition(ctx) {
+      providerOptions(ctx.provEl);
+      const wantProv = ctx.initial?.provider;
+      if (wantProv && [...ctx.provEl.options].some((o) => o.value === wantProv)) ctx.provEl.value = wantProv;
+      const tail = (attrCurrent, valueCurrent) => {
+        renderAttrOptions(ctx.attrEl, ctx.provEl.value, ctx.devEl.value, attrCurrent);
+        const row = deviceRow(ctx.provEl.value, ctx.devEl.value);
+        const kind = attrKind(row, ctx.attrEl.value);
+        setOps(ctx.opEl, kind, ctx.initial?.op);
+        setValueField(ctx.valWrap, kind, valueCurrent, row, ctx.attrEl.value);
+      };
+      ctx.provEl.onchange = () => { fillDeviceSelect(ctx.devEl, ctx.provEl.value); tail(undefined, undefined); };
+      ctx.devEl.onchange = () => tail(undefined, undefined);
+      ctx.attrEl.onchange = () => {
+        const row = deviceRow(ctx.provEl.value, ctx.devEl.value);
+        const kind = attrKind(row, ctx.attrEl.value);
+        setOps(ctx.opEl, kind, ctx.initial?.op);
+        setValueField(ctx.valWrap, kind, undefined, row, ctx.attrEl.value);
+      };
+      fillDeviceSelect(ctx.devEl, ctx.provEl.value, ctx.initial?.device);
+      tail(ctx.initial?.attribute, ctx.initial?.value);
+    }
+
+    function condRowHtml(kind) {
+      if (kind === 'window') {
+        return `<div class="row" style="margin:0;">
+          <span class="chip">${esc(t('SUM_WINDOW'))}</span>
+          <input class="wstart" type="time" style="width:110px;" />
+          <span>–</span>
+          <input class="wend" type="time" style="width:110px;" />
+        </div>`;
+      }
+      return `<div class="row" style="margin:0;">
+        <select class="cprov" style="width:90px;"></select>
+        <select class="cdev grow"></select>
+        <select class="cattr grow"></select>
+        <select class="cop narrow"></select>
+        <span class="cval narrow"></span>
+      </div>`;
+    }
+
+    function addCondRow(container, cond) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'border:1px solid hsl(240 6% 26%);border-radius:10px;padding:8px;margin:4px 0;';
+      wrap.innerHTML = `${cond?.window ? condRowHtml('window') : condRowHtml('device')}
+        <button class="act small danger" style="margin-top:6px;">✕</button>`;
+      wrap.querySelector('button.danger').onclick = () => wrap.remove();
+      if (cond?.window) {
+        wrap.querySelector('.wstart').value = cond.window.start || '22:00';
+        wrap.querySelector('.wend').value = cond.window.end || '06:00';
+      } else {
+        wireCondition({
+          provEl: wrap.querySelector('.cprov'),
+          devEl: wrap.querySelector('.cdev'),
+          attrEl: wrap.querySelector('.cattr'),
+          opEl: wrap.querySelector('.cop'),
+          valWrap: wrap.querySelector('.cval'),
+          initial: { provider: cond?.provider, device: cond?.device, attribute: cond?.attribute, op: cond?.op, value: cond?.value },
+        });
+      }
+      container.appendChild(wrap);
+    }
+
+    function actionRowHtml(kind) {
+      if (kind === 'device') {
+        return `<div class="row" style="margin:0;">
+          <span class="chip">${esc(t('SUM_DEVICE'))}</span>
+          <select class="aprovider" style="width:90px;"></select>
+          <select class="adev grow"></select>
+          <select class="acmd narrow"></select>
+          <span class="aval narrow"></span>
+        </div>`;
+      }
+      if (kind === 'wait') {
+        return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_WAIT'))}</span>
+          <input class="asec narrow" type="number" min="0" max="300" value="10" /> <span>${esc(t('SUM_SECONDS'))}</span></div>`;
+      }
+      if (kind === 'notify') {
+        return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_NOTIFY'))}</span>
+          <input class="atext grow" placeholder="${esc(t('PH_NOTIFY'))}" /></div>`;
+      }
+      if (kind === 'scenario') {
+        return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_SCENARIO'))}</span>
+          <select class="ascen grow"></select></div>`;
+      }
+      return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_TOOL'))}</span>
+        <input class="aplugin narrow" placeholder="orbit" />
+        <input class="aargs grow" placeholder='{"action":"list"}' /></div>`;
+    }
+
+    function addActionRow(container, a) {
+      const kind = a?.type || 'device';
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'border:1px solid hsl(240 6% 26%);border-radius:10px;padding:8px;margin:4px 0;';
+      wrap.innerHTML = `${actionRowHtml(kind)}
+        <div class="row" style="margin:4px 0 0;">
+          <button class="act small" data-mv="-1">↑</button>
+          <button class="act small" data-mv="1">↓</button>
+          <button class="act small danger">✕</button>
+        </div>`;
+      wrap.querySelector('button.danger').onclick = () => wrap.remove();
+      wrap.querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => {
+        const idx = [...container.children].indexOf(wrap);
+        const to = idx + Number(b.dataset.mv);
+        if (to < 0 || to >= container.children.length) return;
+        container.insertBefore(wrap, container.children[to + (Number(b.dataset.mv) > 0 ? 1 : 0)] || null);
+      });
+      if (kind === 'device') {
+        const prov = wrap.querySelector('.aprovider');
+        const dev = wrap.querySelector('.adev');
+        const cmd = wrap.querySelector('.acmd');
+        const val = wrap.querySelector('.aval');
+        // the value field exists only for value-carrying commands
+        const syncVal = (current) => {
+          const meta = VALUE_CMDS[cmd.value];
+          if (!meta) { val.innerHTML = ''; return; }
+          if (meta === 'num') val.innerHTML = `<input class="avalin" type="number" step="any" placeholder="${esc(t('PH_VALUE'))}" />`;
+          else val.innerHTML = `<input class="avalin" placeholder="${esc(t('PH_VALUE'))}" />`;
+          if (current !== undefined && current !== '') val.firstChild.value = current;
+        };
+        const syncCmd = (cmdCurrent, valCurrent) => {
+          const row = deviceRow(prov.value, dev.value);
+          const declared = Array.isArray(row?.commands) && row.commands.length ? row.commands : null;
+          const cmds = declared || ['on', 'off', ...(cmdCurrent && !['on', 'off'].includes(cmdCurrent) ? [cmdCurrent] : [])];
+          const cur = cmds.includes(cmdCurrent) ? cmdCurrent : (cmds.includes('off') ? 'off' : cmds[0]);
+          cmd.innerHTML = cmds.map((c) => `<option>${esc(c)}</option>`).join('');
+          cmd.value = cur;
+          syncVal(valCurrent);
+        };
+        providerOptions(prov);
+        prov.value = a?.provider || 'tuya';
+        // actions target devices that can actually do something (declared
+        // commands); a sensor can only be watched in triggers/guards
+        fillDeviceSelect(dev, prov.value, a?.device, true);
+        prov.onchange = () => { fillDeviceSelect(dev, prov.value, undefined, true); syncCmd(undefined, undefined); };
+        dev.onchange = () => syncCmd(undefined, undefined);
+        cmd.onchange = () => syncVal(undefined);
+        syncCmd(a?.command, a?.value);
+      } else if (kind === 'wait') {
+        wrap.querySelector('.asec').value = a?.seconds ?? 10;
+      } else if (kind === 'notify') {
+        wrap.querySelector('.atext').value = a?.text || '';
+      } else if (kind === 'scenario') {
+        const sel = wrap.querySelector('.ascen');
+        const others = scenarios.filter((x) => x.id !== $('editor').dataset.id);
+        const names = others.map((x) => x.name);
+        let html = names.map((n) => `<option>${esc(n)}</option>`).join('');
+        const cur = a?.name;
+        if (cur && !names.includes(cur)) html += `<option>${esc(cur)}</option>`;
+        sel.innerHTML = html;
+        if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+      } else {
+        wrap.querySelector('.aplugin').value = a?.plugin || '';
+        wrap.querySelector('.aargs').value = a?.args ? JSON.stringify(a.args) : '';
+      }
+      container.appendChild(wrap);
+    }
+
+    function readCondRow(wrap) {
+      if (wrap.querySelector('.wstart')) {
+        return { window: { start: wrap.querySelector('.wstart').value || '22:00', end: wrap.querySelector('.wend').value || '06:00' } };
+      }
+      return {
+        provider: wrap.querySelector('.cprov').value,
+        device: wrap.querySelector('.cdev').value,
+        attribute: wrap.querySelector('.cattr').value.trim(),
+        op: wrap.querySelector('.cop').value,
+        value: readValueField(wrap.querySelector('.cval')),
+      };
+    }
+
+    function readActionRow(wrap) {
+      if (wrap.querySelector('.acmd')) {
+        const out = {
+          type: 'device',
+          provider: wrap.querySelector('.aprovider').value,
+          device: wrap.querySelector('.adev').value,
+          command: wrap.querySelector('.acmd').value,
+        };
+        const vin = wrap.querySelector('.avalin');
+        if (vin && vin.value !== '') {
+          const num = Number(vin.value);
+          if (Number.isFinite(num) && vin.type === 'number') out.value = num;
+          else out.value = vin.value.trim();
+        }
+        return out;
+      }
+      if (wrap.querySelector('.asec')) return { type: 'wait', seconds: Number(wrap.querySelector('.asec').value) || 0 };
+      if (wrap.querySelector('.atext')) return { type: 'notify', text: wrap.querySelector('.atext').value.trim() };
+      if (wrap.querySelector('.ascen')) return { type: 'scenario', name: wrap.querySelector('.ascen').value };
+      let args = {};
+      try { args = JSON.parse(wrap.querySelector('.aargs').value || '{}'); } catch { args = {}; }
+      return { type: 'tool', plugin: wrap.querySelector('.aplugin').value.trim(), args };
+    }
+
+    function openEditor(sc) {
+      sc = healNames(sc);
+      weekdays = [1, 2, 3, 4, 5, 6, 7];
+      $('edName').value = sc?.name || '';
+      $('edPhrases').value = (sc?.phrases || []).join(', ');
+      const tr = sc?.trigger || { type: 'manual' };
+      $('edTriggerType').value = tr.type === 'condition' ? 'condition'
+        : tr.type === 'schedule' && tr.kind === 'daily' ? 'daily'
+        : tr.type === 'schedule' ? 'interval' : 'manual';
+      $('edFor').value = tr.forSeconds || 0;
+      $('edTime').value = tr.time || '22:00';
+      weekdays = (Array.isArray(tr.weekdays) && tr.weekdays.length) ? tr.weekdays.map(Number) : [1, 2, 3, 4, 5, 6, 7];
+      $('edMinutes').value = tr.minutes || 30;
+      wireCondition({
+        provEl: $('edProvider'),
+        devEl: $('edDevice'),
+        attrEl: $('edAttr'),
+        opEl: $('edOp'),
+        valWrap: $('edValueWrap'),
+        initial: { provider: tr.provider || 'tuya', device: tr.device, attribute: tr.attribute, op: tr.op, value: tr.value },
+      });
+      $('edCooldown').value = sc?.cooldownSeconds ?? 300;
+      $('edEnabled').checked = sc ? sc.enabled !== false : true;
+      $('edConds').innerHTML = '';
+      (sc?.conditions || []).forEach((c) => addCondRow($('edConds'), c));
+      $('edActions').innerHTML = '';
+      (sc?.actions || []).forEach((a) => addActionRow($('edActions'), a));
+      $('edBanner').textContent = '';
+      $('edReport').textContent = '';
+      $('edReport').className = 'banner';
+      $('edTitle').textContent = sc ? `${t('ED_EDIT')}: ${sc.name}` : t('ED_NEW');
+      $('editor').dataset.id = sc?.id || '';
+      $('edShowOffline').checked = showOffline;
+      syncTriggerBoxes();
+      renderWeekdays();
+      $('editor').hidden = false;
+    }
+
+    function renderWeekdays() {
+      const names = [t('DAY_1'), t('DAY_2'), t('DAY_3'), t('DAY_4'), t('DAY_5'), t('DAY_6'), t('DAY_7')];
+      $('edDays').innerHTML = names.map((n, i) => {
+        const on = weekdays.includes(i + 1);
+        return `<button class="act small ${on ? 'primary' : ''}" data-day="${i + 1}" style="border-radius:999px;">${esc(n)}</button>`;
+      }).join('');
+      $('edDays').querySelectorAll('[data-day]').forEach((b) => b.onclick = () => {
+        const d = Number(b.dataset.day);
+        weekdays = weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d].sort();
+        renderWeekdays();
+      });
+    }
+
+    function syncTriggerBoxes() {
+      const v = $('edTriggerType').value;
+      $('trgCondBox').hidden = v !== 'condition';
+      $('trgDailyBox').hidden = v !== 'daily';
+      $('trgIntervalBox').hidden = v !== 'interval';
+    }
+
+    function collectScenario() {
+      const kind = $('edTriggerType').value;
+      let trigger;
+      if (kind === 'condition') {
+        trigger = {
+          type: 'condition',
+          provider: $('edProvider').value,
+          device: $('edDevice').value,
+          attribute: $('edAttr').value.trim(),
+          op: $('edOp').value,
+          value: readValueField($('edValueWrap')),
+          forSeconds: Number($('edFor').value) || 0,
+        };
+      } else if (kind === 'daily') {
+        trigger = { type: 'schedule', kind: 'daily', time: $('edTime').value || '22:00', weekdays: [...weekdays].sort() };
+      } else if (kind === 'interval') {
+        trigger = { type: 'schedule', kind: 'interval', minutes: Number($('edMinutes').value) || 30 };
+      } else {
+        trigger = { type: 'manual' };
+      }
+      return {
+        id: $('editor').dataset.id || undefined,
+        name: $('edName').value.trim(),
+        phrases: $('edPhrases').value.split(',').map((s) => s.trim()).filter(Boolean),
+        trigger,
+        conditions: [...$('edConds').children].map(readCondRow),
+        actions: [...$('edActions').children].map(readActionRow),
+        cooldownSeconds: Number($('edCooldown').value) || 0,
+        enabled: $('edEnabled').checked,
+      };
+    }
+
+    /* ---------- wiring ---------- */
+
+    $('edTriggerType').onchange = syncTriggerBoxes;
+    // online-only by default — the checkbox lifts the filter everywhere,
+    // keeping every current selection visible
+    $('edShowOffline').onchange = () => {
+      showOffline = $('edShowOffline').checked;
+      fillDeviceSelect($('edDevice'), $('edProvider').value, $('edDevice').value);
+      for (const wrap of document.querySelectorAll('#edConds > div')) {
+        const dev = wrap.querySelector('.cdev');
+        if (dev) fillDeviceSelect(dev, wrap.querySelector('.cprov').value, dev.value);
+      }
+      for (const wrap of document.querySelectorAll('#edActions > div')) {
+        const dev = wrap.querySelector('.adev');
+        if (dev) fillDeviceSelect(dev, wrap.querySelector('.aprovider').value, dev.value, true);
+      }
+    };
+    $('btnAddCond').onclick = () => addCondRow($('edConds'), null);
+    $('btnAddAction').onclick = () => addActionRow($('edActions'), null);
+    $('btnNew').onclick = () => openEditor(null);
+    $('btnCancel').onclick = () => { $('editor').hidden = true; };
+    // debug: dry (default) evaluates and reports without executing anything;
+    // untick "dry run" to run the cascade for real (background)
+    $('btnDebug').onclick = async () => {
+      const body = collectScenario();
+      $('edReport').textContent = '…';
+      $('edReport').className = 'banner';
+      try {
+        const rep = await api('/dryrun', {
+          method: 'POST',
+          body: JSON.stringify({ scenario: body, dry: $('edDry').checked }),
+        });
+        $('edReport').textContent = fmtReport(rep.report);
+        $('edReport').className = 'banner' + (rep.report.ok ? '' : ' err');
+      } catch (e) {
+        $('edReport').textContent = e.message;
+        $('edReport').className = 'banner err';
+      }
+    };
+    $('btnSave').onclick = async () => {
+      const body = collectScenario();
+      try {
+        await api('/scenarios', { method: 'POST', body: JSON.stringify(body) });
+        $('editor').hidden = true;
+        banner('');
+        await loadAll();
+      } catch (e) {
+        $('edBanner').textContent = e.message;
+      }
+    };
+    $('btnReload').onclick = () => loadAll();
+    $('btnSaveSet').onclick = async () => {
+      try {
+        settings = await api('/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            providers: $('setProviders').value.split(',').map((s) => s.trim()).filter(Boolean),
+            checkSeconds: Number($('setCheck').value) || 20,
+          }),
+        });
+        banner(t('BANNER_SAVED'));
+      } catch (e) { banner(e.message, true); }
+    };
+
+    async function loadAll() {
+      try {
+        const [sc, rg, st] = await Promise.all([api('/scenarios'), api('/registry'), api('/settings')]);
+        scenarios = sc.scenarios || [];
+        registry = rg;
+        settings = st;
+        $('setProviders').value = (settings.providers || []).join(', ');
+        $('setCheck').value = settings.checkSeconds || 20;
+        render();
+      } catch (e) {
+        banner(e.message, true);
+      }
+    }
+
+    const applyTheme = () => document.documentElement.classList.toggle('light', localStorage.getItem('holai_theme') === 'light');
+    applyTheme();
+    window.addEventListener('storage', (e) => { if (e.key === 'holai_theme') applyTheme(); });
+    window.addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') { localStorage.setItem('holai_theme', e.data.theme); applyTheme(); } });
+
+    const boot = () => loadAll();
+    // the loader's ready is a PROMISE (always truthy) — boot must AWAIT it,
+    // otherwise the first render draws raw translation keys
+    window.holaiT.ready.then(boot);
+    window.addEventListener('holaiT:lang', () => { render(); });
+  </script>
+</body>
+</html>

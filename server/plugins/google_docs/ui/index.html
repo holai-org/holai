@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>holai · Google Documents/Sheets</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  body { background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  p.hint { margin: 0 0 16px; font-size: 13px; opacity: 0.65; }
+  .panel { border: 1px solid hsl(240 6% 88%); border-radius: 12px; padding: 14px; max-width: 560px; }
+  .panel { border-color: hsl(240 6% 26%); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+  button.act { border-color: hsl(240 6% 30%); }
+  button.act.primary { background: hsl(240 5% 12%); color: white; border-color: transparent; }
+  button.act.primary { background: hsl(0 0% 95%); color: black; }
+  button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+  button.act:disabled { opacity: 0.45; cursor: default; }
+  input { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; font-size: 13px; }
+  input { border-color: hsl(240 6% 28%); }
+  label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 10px 0 2px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 8px; font-size: 13px; }
+  li:hover { background: hsl(240 6% 94%); }
+  li:hover { background: hsl(240 6% 20%); }
+  li .who { display: flex; flex-direction: column; }
+  li .who b { font-weight: 600; }
+  li .who span { font-size: 11.5px; opacity: 0.6; }
+  .err { color: hsl(0 70% 45%); font-size: 12.5px; margin-top: 10px; white-space: pre-wrap; }
+  code { font-size: 11.5px; background: hsl(240 6% 92%); padding: 1px 5px; border-radius: 5px; }
+  code { background: hsl(240 6% 18%); }
+
+  /* the dashboard's common theme switch: html.light restores the white palette */
+  html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light code { background: hsl(240 6% 92%); }
+  html.light button.act, html.light a.act { border-color: hsl(240 6% 78%); }
+  html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+  html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 80%); }
+  html.light .panel { border-color: hsl(240 6% 88%); }
+  html.light li:hover { background: hsl(240 6% 94%); }
+  html.light #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light .banner { background: hsl(35 95% 95%); }
+  html.light .ok { color: hsl(140 65% 32%); }
+</style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Google Documents/Sheets</h1>
+  <p class="hint" data-i18n="HINT">Connect Google accounts; the agent stores data in them by name
+  (“save this bill to my spreadsheet”). Several accounts are allowed —
+  give each a short name below.</p>
+
+  <div class="panel">
+    <label class="lbl" data-i18n="LABEL_NAME">Account name (label) for the next Connect</label>
+    <div class="row">
+      <input id="label" data-i18n-ph="PH_ACCOUNT" placeholder="e.g. personal / work / bills" style="flex:1" />
+      <button class="act primary" id="connect" data-i18n="BTN_CONNECT">Connect Google</button>
+    </div>
+    <label class="lbl" data-i18n="LABEL_ACCOUNTS">Connected accounts</label>
+    <ul id="list"><li><span style="opacity:.5" data-i18n="LOADING">loading…</span></li></ul>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="panel" id="setup" style="margin-top:12px">
+    <p class="hint" style="margin:0" data-i18n="SETUP_P1">First-time setup (once per home):
+    create a Google Cloud project, enable the Google Docs API,
+    Google Sheets API and Google Drive API, make OAuth consent
+    credentials (type Web application) and allow this redirect URI:</p>
+    <p style="margin:6px 0 0"><code id="redir" style="cursor:pointer">…</code></p>
+    <p class="hint" style="margin:8px 0 0"><span data-i18n="SETUP_BOTH">This ONE redirect address is shared by every holai Google plugin (Documents/Sheets, Cameras…) — add it under "Authorized redirect URIs" in the Google Cloud console exactly as shown.</span></p>
+    <p class="hint" style="margin:8px 0 0"><span data-i18n="SETUP_P2">Then put GOOGLE_CLIENT_ID and
+    GOOGLE_CLIENT_SECRET into the Env variables screen (Dashboard → Settings).
+    Test-mode consents need the account added as a test user in the Google
+    Cloud console.</span></p>
+  </div>
+
+<script src="/plugins-i18n.js"></script>
+<script>
+  const TOKEN_KEY = 'holai_token';
+  const BASE = '/api/v1/plugins/google_docs';
+  const t = (k, v) => window.holaiT.t(k, v);
+  const headers = () => ({ authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`, 'content-type': 'application/json' });
+  const $ = (id) => document.getElementById(id);
+
+  async function api(method, path, body) {
+    const res = await fetch(`${BASE}${path}`, { method, headers: headers(), body: body ? JSON.stringify(body) : undefined });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || res.statusText);
+    return json;
+  }
+
+  function errAt(where) {
+    return (e) => { $('err').textContent = e.message || String(e); void where; };
+  }
+
+  async function refresh() {
+    try {
+      const st = await api('GET', '/status');
+      $('redir').textContent = st.redirectUri;
+      $('redir').title = t('CLICK_COPY');
+      const list = $('list');
+      list.innerHTML = '';
+      if (!st.accounts.length) {
+        list.innerHTML = `<li><span style="opacity:.5">${t('NO_ACCOUNTS')}</span></li>`;
+      }
+      for (const a of st.accounts) {
+        const li = document.createElement('li');
+        const who = document.createElement('div');
+        who.className = 'who';
+        const b = document.createElement('b');
+        b.textContent = a.label;
+        const s = document.createElement('span');
+        s.textContent = [a.email || null, a.connectedAt ? ` ${t('SINCE')} ${a.connectedAt.slice(0, 10)}` : null].filter(Boolean).join(' · ');
+        who.append(b, s);
+        const up = document.createElement('button');
+        up.className = 'act';
+        up.textContent = t('BTN_RECONNECT');
+        up.onclick = async () => start(a.label);
+        const del = document.createElement('button');
+        del.className = 'act danger';
+        del.textContent = t('BTN_DISCONNECT');
+        del.onclick = async () => { try { await api('DELETE', `/accounts/${encodeURIComponent(a.id)}`); refresh(); } catch (e) { errAt()(e); } };
+        li.append(who, up, del);
+        list.append(li);
+      }
+      $('connect').disabled = !st.configured;
+      // once the credentials are configured, the setup guidance is noise
+      $('setup').style.display = st.configured ? 'none' : '';
+      $('err').textContent = st.configured ? '' : t('NOT_CONFIGURED');
+    } catch (e) { errAt()(e); }
+  }
+
+  function copyRedir(el) {
+    try {
+      navigator.clipboard.writeText(el.textContent);
+      const old = el.textContent;
+      el.textContent = t('COPIED');
+      setTimeout(() => { el.textContent = old; }, 1200);
+    } catch { /* clipboard unavailable — the address is readable in place */ }
+  }
+
+  $('redir').onclick = () => copyRedir($('redir'));
+
+  /** The auth button: Google consent opens in a POPUP (quick connect like
+   *  any web app); the callback page signals 'holai-oauth-done' and closes
+   *  itself — the account list refreshes. POPUP-ONLY: if the browser blocks
+   *  it, we show a hint instead of navigating this frame away from the
+   *  plugin page. */
+  async function start(label) {
+    try {
+      const st = await api('GET', `/oauth/start?label=${encodeURIComponent(label || 'default')}`);
+      if (!st || !st.redirect) return;
+      const win = window.open(st.redirect, 'holai-gdocs-oauth', 'width=540,height=720');
+      if (!win) {           // popup blocked → keep the plugin page intact
+        $('err').textContent = t('POPUP_BLOCKED');
+        return;
+      }
+      const watch = setInterval(() => {
+        if (win.closed) { clearInterval(watch); refresh(); }
+      }, 800);
+      window.addEventListener('message', (e) => {
+        if (e.source !== win || !e.data || e.data.type !== 'holai-oauth-done') return;
+        clearInterval(watch);
+        try { win.close(); } catch { }
+        refresh();
+      });
+    } catch (e) { errAt()(e); }
+  }
+
+  $('connect').onclick = () => start($('label').value.trim());
+  window.addEventListener('holaiT:lang', () => refresh());
+  holaiT.ready.then(() => refresh());
+</script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devices</title>
+<script src="/plugins-i18n.js"></script>
+<style>
+  :root { --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --bg:#f4f4f5; --line:#16a34a; --panel:#ffffff; color-scheme:light; }
+  .dark { --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --bg:#27272a; --line:#22c55e; --panel:#18181b; color-scheme:dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--fg);
+    font:13px/1.35 ui-sans-serif,system-ui,sans-serif; }
+  /* opaque own background: the tile must be readable no matter what the
+     parent page paints behind the iframe */
+  body { background:var(--panel); display:flex; flex-direction:column; }
+  /* #app is the height-constrained flex column — without it the inner
+     list grows to full content height and no scrollbar ever appears */
+  #app { height:100%; min-height:0; display:flex; flex-direction:column; }
+  .head { padding:8px 10px 2px; font-weight:600; flex:0 0 auto; }
+  .head .cnt { color:var(--muted); font-weight:400; font-size:11px; }
+  .row.off { opacity:.55; }
+  /* live status dot: green pulsing = online, red pulsing = offline —
+     sits next to the device name, not a text line below */
+  .dot { position:relative; width:8px; height:8px; flex-shrink:0; }
+  .dot::before { content:''; position:absolute; inset:0; border-radius:50%;
+    background:currentColor; opacity:.55; animation:pulse 1.6s ease-out infinite; }
+  .dot::after { content:''; position:absolute; inset:0; border-radius:50%; background:currentColor; }
+  .dot.on { color:#22c55e; } .dot.off { color:#dc2626; }
+  @keyframes pulse { 0% { transform:scale(1); opacity:.55; }
+    70%, 100% { transform:scale(2.3); opacity:0; } }
+  .cfm { display:flex; gap:2px; }
+  .cfm button { border:1px solid var(--border); background:var(--bg); color:var(--fg);
+    border-radius:6px; padding:1px 6px; font:12px/1.2 inherit; cursor:pointer; }
+  .cfm .yes { color:#16a34a; } .cfm .no { color:#dc2626; }
+  .list { flex:1 1 0; min-height:0; overflow-y:auto; padding:2px 10px 10px; }
+  .list::-webkit-scrollbar { width:8px; }
+  .list::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .row { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--border); }
+  .row .name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .st { font-size:11px; color:var(--muted); }
+  .sw { position:relative; width:32px; height:18px; border-radius:9px; background:var(--bg);
+    border:1px solid var(--border); cursor:pointer; transition:background .15s; flex-shrink:0; }
+  .sw::after { content:''; position:absolute; top:1px; left:1px; width:14px; height:14px;
+    border-radius:50%; background:var(--muted); transition:transform .15s; }
+  .sw.on { background:#16a34a; border-color:#16a34a; }
+  .sw.on::after { transform:translateX(12px); background:#fff; }
+  .sw:disabled { opacity:.4; cursor:default; }
+  .dev { padding:6px 0 2px; font-weight:600; font-size:12px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  .read { display:flex; align-items:center; gap:8px; padding:2px 0; }
+  .read .lbl { width:38%; min-width:0; font-size:12px; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .read .val { font-size:12px; font-weight:600; white-space:nowrap; }
+  .read .delta { font-size:11px; color:var(--muted); white-space:nowrap; }
+  .read svg { flex-shrink:0; }
+  .up { color:#16a34a; } .down { color:#dc2626; }
+  .empty { height:100%; display:grid; place-items:center; text-align:center; color:var(--muted); padding:12px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="empty" data-i18n="W_LOADING">Loading…</div></div>
+<script>
+  const applyTheme = (t) => document.documentElement.classList.toggle('dark', t === 'dark');
+  applyTheme(localStorage.getItem('holai_theme') || 'dark');
+  addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(e.data.theme); });
+
+  // token: ?token= rides the URL when a NATIVE client (mobile dashboard)
+  // embeds the widget — the core's authenticate accepts it like the events WS
+  const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('holai_token') || '';
+  const AUTH = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  const KEY = 'widget:tuya:quick-devices'; // per-widget cache: instant paint
+  const app = document.getElementById('app');
+  let devices = [];
+  // per-instance settings arrive via ?s=<json> — defaults: online devices only
+  let S = {};
+  try { S = JSON.parse(new URLSearchParams(location.search).get('s') || '{}'); } catch { /* bad s */ }
+  if (S.show !== 'all') S.show = 'online';
+  // reading family → matching status codes, unit and DP_* label key
+  const FAM = [
+    ['temperature', ['va_temperature', 'temp_current', 'temp_current_external', 'temperature', 'temp_current_c'], '°', 'DP_TEMP_CURRENT'],
+    ['humidity', ['va_humidity', 'humidity_value', 'humidity'], '%', 'DP_HUMIDITY'],
+    ['voltage', ['cur_voltage', 'voltage', 'voltage_a', 'voltage_b', 'voltage_c'], ' V', 'DP_VOLTAGE'],
+    ['current', ['cur_current', 'current'], ' A', 'DP_CURRENT'],
+    ['power', ['cur_power', 'power'], ' W', 'DP_POWER'],
+    ['energy', ['add_ele', 'electricity', 'add_electric', 'add_electrical_energy'], ' kWh', 'DP_ADD_ELE'],
+    ['illuminance', ['illuminance_value'], ' lx', 'DP_ILLUMINANCE_VALUE'],
+    ['battery', ['battery_percentage', 'battery'], '%', 'DP_BATTERY'],
+  ];
+  // exact code → dedicated DP_* key (falls back to the family label)
+  const DP = {
+    va_temperature: 'DP_VA_TEMPERATURE', temperature: 'DP_TEMPERATURE',
+    temp_current_external: 'DP_TEMP_CURRENT_EXTERNAL', va_humidity: 'DP_VA_HUMIDITY',
+    humidity_value: 'DP_HUMIDITY_VALUE', cur_voltage: 'DP_CUR_VOLTAGE',
+    cur_current: 'DP_CUR_CURRENT', cur_power: 'DP_CUR_POWER', add_ele: 'DP_ADD_ELE',
+    illuminance_value: 'DP_ILLUMINANCE_VALUE', battery_percentage: 'DP_BATTERY_PERCENTAGE',
+  };
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  // Tuya encodes sensor values as scaled integers (231 → 23.1 with scale 1);
+  // the device summary carries the resolved scales — apply them here
+  function scaled(d, code, raw) {
+    const sc = d?.scales?.[code];
+    return Number.isFinite(sc) && sc > 0 ? raw / (10 ** sc) : raw;
+  }
+  // Optimistic toggle: clicking the switch moves the knob AT ONCE (before
+  // the confirmation), ✓ saves that position, ✕/timeout reverts it. The
+  // entry also shields the position from stale status reads — Tuya reports
+  // DP changes asynchronously, so a control response can still carry the
+  // old state; the pending want wins until a fresh load confirms it
+  // (max 15 s, then the real status shows again).
+  const pending = {};
+  const rawSwitch = (d) => Object.entries(d.status || {}).some(([k, v]) => k.startsWith('switch') && (v === true || v === 'true'));
+  const switchState = (d) => {
+    const p = pending[d.id];
+    if (p && Date.now() < p.until) return p.want;
+    return rawSwitch(d);
+  };
+  const toggleable = (d) => (d.commands || []).includes('on') && (d.commands || []).includes('off');
+  function sensorCodes(d) {
+    const st = d.status || {};
+    const out = [];
+    for (const [, codes, unit, lbl] of FAM) {
+      const code = codes.find((c) => st[c] !== undefined && Number.isFinite(Number(st[c])));
+      if (code) out.push({ code, unit, label: lbl });
+      if (out.length >= 3) break;
+    }
+    return out;
+  }
+
+  function labelOf(r) {
+    const dpKey = DP[r.code] || r.label;
+    const w = holaiT.t(dpKey);
+    return w === dpKey ? (holaiT.t(r.label) === r.label ? r.code : holaiT.t(r.label)) : w;
+  }
+
+  // 24 h sparkline: series [[t, v]…] → polyline points, 120×26
+  function spark(series) {
+    const W = 120, H = 26, P = 2;
+    if (!series || series.length < 2) return '';
+    const vals = series.map((s) => s[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const spanV = hi - lo || 1;
+    const spanT = series[series.length - 1][0] - series[0][0] || 1;
+    const pts = series
+      .map(([t, v]) => `${(P + ((t - series[0][0]) / spanT) * (W - 2 * P)).toFixed(1)},${(H - P - ((v - lo) / spanV) * (H - 2 * P)).toFixed(1)}`)
+      .join(' ');
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">` +
+      `<polyline points="${pts}" fill="none" stroke="var(--line)" stroke-width="1.5"/></svg>`;
+  }
+
+  function fmt(v, unit) {
+    const n = Math.round(v * 100) / 100;
+    return `${n}${esc(unit)}`;
+  }
+
+  function delta(cur, series) {
+    if (!series || series.length < 2) return '';
+    const avg = series.reduce((a, s) => a + s[1], 0) / series.length;
+    const d = cur - avg;
+    if (Math.abs(d) < Math.max(0.01, Math.abs(avg) * 0.001)) return '·';
+    return d > 0 ? `<span class="up">↑</span>` : `<span class="down">↓</span>`;
+  }
+
+  function render() {
+    // settings: online-only filter + explicit device selection; the widget
+    // is TOGGLES ONLY — charts live in the per-device cards
+    let list = S.show === 'all' ? devices : devices.filter((d) => d.online);
+    if (Array.isArray(S.devices) && S.devices.length) {
+      list = list.filter((d) => S.devices.includes(d.id));
+    }
+    const toggles = list.filter(toggleable).slice(0, 10);
+    if (!devices.length) { app.innerHTML = `<div class="empty">${esc(holaiT.t('W_NONE'))}</div>`; return; }
+    let html = `<div class="head">${esc(holaiT.t('W_TITLE'))} <span class="cnt">${toggles.length}</span></div><div class="list">`;
+    if (!toggles.length) {
+      html += `<div class="empty" style="height:auto">${esc(holaiT.t('W_FILTER_EMPTY'))}</div></div>`;
+      app.innerHTML = html;
+      return;
+    }
+    for (const d of toggles) {
+      const on = switchState(d);
+      html += `<div class="row ${d.online ? '' : 'off'}">` +
+        `<span class="dot ${d.online ? 'on' : 'off'}" title="${d.online ? '' : esc(holaiT.t('W_OFFLINE'))}"></span>` +
+        `<span class="name" title="${esc(d.name)}">${esc(d.name)}</span>` +
+        `<button class="sw ${on ? 'on' : ''}" data-sw="${esc(d.id)}" aria-label="${esc(d.name)}"></button></div>`;
+    }
+    html += '</div>';
+    app.innerHTML = html;
+    for (const b of app.querySelectorAll('[data-sw]')) {
+      b.onclick = () => {
+        if (b.dataset.asking) return;
+        b.dataset.asking = '1';
+        const d = devices.find((x) => x.id === b.dataset.sw);
+        // the intended position: the knob moves NOW (optimistic), ✓ saves
+        // it, ✕/timeout reverts
+        const desired = !switchState(d);
+        pending[d.id] = { want: desired, until: Date.now() + 15000 };
+        b.classList.toggle('on', desired);
+        // confirmation first: the switch only fires after an explicit ✓
+        const row = b.closest('.row');
+        const cfm = document.createElement('span');
+        cfm.className = 'cfm';
+        cfm.innerHTML = `<button class="yes" title="on/off">✓</button><button class="no">✕</button>`;
+        row.appendChild(cfm);
+        let done = false;
+        const cancel = () => {
+          if (done) return;
+          done = true;
+          cfm.remove();
+          delete b.dataset.asking;
+          delete pending[d.id]; // revert the optimistic position
+          b.classList.toggle('on', rawSwitch(d));
+        };
+        cfm.querySelector('.yes').onclick = async () => {
+          done = true;
+          cfm.remove();
+          b.disabled = true;
+          try {
+            const r = await fetch('/api/v1/plugins/tuya/control', {
+              method: 'POST', headers: AUTH,
+              body: JSON.stringify({ device: d.name, command: desired ? 'on' : 'off' }),
+            });
+            const j = await r.json();
+            if (r.ok && j.device) {
+              const i = devices.findIndex((x) => x.id === d.id);
+              if (i >= 0) devices[i] = { ...devices[i], status: j.device.status, online: j.device.online };
+              // stale status read (device has not reported yet): keep the
+              // pending position and reconcile with a fresh load shortly
+              const p = pending[d.id];
+              if (p && rawSwitch(devices[i]) === p.want) delete pending[d.id];
+              else if (p) setTimeout(load, 3000);
+            }
+          } catch { /* keep the pending position — load() reconciles */ }
+          render();
+        };
+        cfm.querySelector('.no').onclick = cancel;
+        setTimeout(cancel, 4000);
+      };
+    }
+  }
+
+  // ---- per-widget settings: the widget exposes its schema as a global —
+  // the dashboard (same-origin parent) calls it directly, which is
+  // race-free; it re-opens this iframe with ?s=<json> on apply. The draft
+  // argument lets the options react to not-yet-applied choices: the device
+  // checkbox list follows the online/all toggle live.
+  window.holaiWidgetSettings = (draft) => {
+    if (!devices.length) return null; // not loaded yet — the dashboard retries
+    const S2 = { ...S, ...(draft || {}) };
+    if (S2.show !== 'all') S2.show = 'online';
+    // the picker follows the tile's logic: only toggle-capable devices,
+    // narrowed further by the online/all choice
+    const pool = (S2.show === 'all' ? devices : devices.filter((d) => d.online))
+      .filter(toggleable);
+    return {
+      fields: [
+        {
+          id: 'show',
+          type: 'select',
+          label: holaiT.t('W_SHOW'),
+          options: [
+            { v: 'online', l: holaiT.t('W_ONLINE') },
+            { v: 'all', l: holaiT.t('W_ALLW') },
+          ],
+        },
+        {
+          id: 'devices',
+          type: 'multi',
+          label: holaiT.t('W_PICKW'),
+          options: pool.map((d) => ({ v: d.id, l: d.name })),
+        },
+      ],
+      values: S2,
+    };
+  };
+
+  async function load() {
+    try {
+      const r = await fetch('/api/v1/plugins/tuya/devices', { headers: { authorization: `Bearer ${TOKEN}` } });
+      if (r.ok) {
+        const old = Object.fromEntries((devices || []).map((d) => [d.id, d.chart || {}]));
+        devices = (await r.json()).devices || [];
+        for (const d of devices) d.chart = old[d.id] || null; // keep charts between refreshes
+        // pending positions: confirmed by the fresh status → forget, expired → show the truth
+        for (const d of devices) {
+          const p = pending[d.id];
+          if (!p) continue;
+          if (rawSwitch(d) === p.want || Date.now() >= p.until) delete pending[d.id];
+        }
+        try { localStorage.setItem(KEY, JSON.stringify(devices)); } catch { /* private mode */ }
+      }
+    } catch { /* keep the last list */ }
+    render();
+  }
+
+  holaiT.ready.then(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (Array.isArray(c) && c.length) { devices = c; render(); } // instant paint
+    } catch { /* no cache yet */ }
+    load();
+    setInterval(load, 120000);
+  });
+</script>
+</body>
+</html>

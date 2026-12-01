@@ -1,0 +1,103 @@
+{
+  "name": "media_library",
+  "version": "1.0.0",
+  "description": "The household's music library — Music Assistant integration. The agent searches the whole library and plays it on any speaker by voice ('play some jazz in the kitchen'), controls playback (pause/resume/stop/next/previous/volume) and reports the now playing. The dashboard shows every MA player with transport controls and a volume slider, library search with one-tap play, recently played and a shortcut to the Music Assistant dashboard. Speaks Music Assistant's native JSON API (:8095) — the same surface the Home Assistant integration uses.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "play",
+          "pause",
+          "resume",
+          "play_pause",
+          "stop",
+          "next",
+          "previous",
+          "volume",
+          "players",
+          "now",
+          "search",
+          "recent",
+          "status"
+        ],
+        "description": "'play' searches the library and plays the best match (use query like 'jazz' or 'Artist - Song'); 'pause'/'resume'/'play_pause'/'stop'/'next'/'previous' control playback on the default or named player; 'volume' takes level (0-100) or direction up/down; 'players' lists the speakers with their states; 'now' reports what is playing and where; 'search' lists library matches without playing; 'recent' lists recently played items; 'status' reports the Music Assistant connection"
+      },
+      "query": {
+        "type": "string",
+        "description": "Search words for action='play' or action='search', e.g. 'bohemian rhapsody', 'some jazz', artist, album or playlist name"
+      },
+      "playerId": {
+        "type": "string",
+        "description": "Target player id or name for playback actions; omit for the default player. Get ids from action='players'"
+      },
+      "level": {
+        "type": "number",
+        "description": "Volume 0-100 for action='volume'"
+      },
+      "direction": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down"
+        ],
+        "description": "For action='volume' without level"
+      },
+      "enqueue": {
+        "type": "boolean",
+        "description": "action='play' with true adds to the queue instead of replacing it"
+      },
+      "limit": {
+        "type": "number",
+        "description": "Max results for action='search'/'recent'"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Media Library (Music Assistant)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "media:read",
+      "media:control"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "play",
+      "pause",
+      "resume",
+      "play_pause",
+      "stop",
+      "next",
+      "previous",
+      "volume"
+    ],
+    "description": "playback control on music players"
+  },
+  "widgets": [
+    {
+      "id": "now-playing",
+      "title": "Now playing",
+      "entry": "widgets/now-playing.html",
+      "size": [
+        2,
+        1
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ]
+    }
+  ]
+}

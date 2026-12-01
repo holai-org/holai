@@ -1,0 +1,14 @@
+# Optional GPU add-on for the ollama plugin sidecar.
+# Append ONLY on machines with an NVIDIA runtime (NVIDIA Container Toolkit /
+# Docker Desktop GPU) — without it these reservations make `compose up` fail:
+#   COMPOSE_FILE=docker-compose.yml;server/plugins/ollama/docker-compose.yml;server/plugins/ollama/docker-compose.gpu.yml
+
+services:
+  ollama-local:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

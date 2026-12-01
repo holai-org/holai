@@ -1,0 +1,1 @@
+Erste öffentliche Version: Sprechen per Knopfdruck, Haus-Dashboard mit Geräte-Widgets und Kameras, Ereignis-Benachrichtigungen, verschlüsselter Fernzugriff über den eigenen Hub.

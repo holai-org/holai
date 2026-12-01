@@ -1,0 +1,92 @@
+{
+  "name": "scenarios",
+  "version": "1.0.0",
+  "description": "Home automations: WHEN a device reading crosses a threshold, a schedule hits, or the user says a scenario's phrase — THEN run an action cascade (switch devices, wait between steps, push a message, call other tools). Use action 'devices' to see what can be wired in, 'list' for existing scenarios, 'create' to build one from the user's spoken description, and 'run'/'enable'/'disable'/'delete' to manage them. IMPORTANT: a short spoken phrase that matches a scenario name or one of its phrases ('I go out', 'goodnight') IS a request to RUN that scenario.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "list",
+          "devices",
+          "create",
+          "run",
+          "enable",
+          "disable",
+          "delete"
+        ],
+        "description": "'list' shows the scenarios, 'devices' shows the registry of wireable devices with their attributes, 'create' builds a new scenario, 'run' executes one now (the name may be a fuzzy spoken phrase), 'enable'/'disable' toggle one, 'delete' removes one"
+      },
+      "name": {
+        "type": "string",
+        "description": "create: the scenario name (required). run/enable/disable/delete: the scenario name, or the user's spoken phrase matching it"
+      },
+      "query": {
+        "type": "string",
+        "description": "run: the user's spoken phrase when it is not exactly a scenario name"
+      },
+      "trigger": {
+        "type": "object",
+        "description": "create: exactly one — {type:'condition', provider:'tuya', device:'device name', attribute:'temperature', op:'>', value:30, forSeconds:0} (op: > < >= <= == !=; attribute: a sensor family like temperature/humidity/power/energy/battery or an exact device code; forSeconds: how long the condition must hold; fires ONCE when the reading ENTERS the condition — e.g. 'temperature < 22' fires when it drops below, so a thermostat is TWO scenarios: one below-on, one above-off) — or {type:'schedule', kind:'daily', time:'22:00', weekdays:[1,2,3,4,5]} (weekdays optional, 1=Monday) — or {type:'schedule', kind:'interval', minutes:30} — or {type:'manual'}"
+      },
+      "conditions": {
+        "type": "array",
+        "description": "create: optional guards that must ALL hold when the trigger fires — device comparisons in the same shape as a condition trigger, and/or {window:{start:'22:00', end:'06:00'}} time windows (overnight windows wrap midnight)"
+      },
+      "actions": {
+        "type": "array",
+        "description": "create: the ordered cascade — {type:'device', provider:'tuya', device:'device name', command:'off', value?, outlet?} (commands like on/off/toggle/brightness/position/lock/unlock/open/close, value for numeric ones) — or {type:'wait', seconds:15} — or {type:'notify', text:'message for the phones'} — or {type:'tool', plugin:'toolname', args:{…}} to call any other holai tool — or {type:'scenario', name:'another scenario name'} to run an existing scenario (max chain depth 3, no self-run)"
+      },
+      "phrases": {
+        "type": "array",
+        "description": "create: extra spoken aliases for the run matching, e.g. ['I go out', 'goodnight']"
+      },
+      "cooldownSeconds": {
+        "type": "number",
+        "description": "create: minimum seconds between two automatic fires (default 300)"
+      },
+      "enabled": {
+        "type": "boolean",
+        "description": "create: start enabled (default true)"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Scenarios",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [],
+    "minRole": "user"
+  },
+  "control": {
+    "actions": [
+      "run"
+    ],
+    "plugin": true,
+    "description": "scenario run — the plugin confirms per resolved scenario"
+  },
+  "widgets": [
+    {
+      "id": "quick-run",
+      "title": "Scenarios",
+      "entry": "widgets/quick-run.html",
+      "size": [
+        2,
+        1
+      ],
+      "min": [
+        1,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+fastapi>=0.110
+uvicorn>=0.29
+opencv-python-headless>=4.9
+ultralytics>=8.2          # YOLO inference (torch CPU; CUDA auto when GPU visible)
+lap>=0.5.12               # ByteTrack tracker dep — wheels-on-build instead of the runtime pip autoupdate
+requests>=2.31
+pyjwt>=2.8                # machine JWT for config push + core ingest (shared JWT_SECRET)
+imageio-ffmpeg>=0.5       # bundles a static ffmpeg binary (no apt ffmpeg in slim images)
+python-multipart>=0.0.9
+# destinations
+google-api-python-client>=2.100   # Google Drive service account
+boto3>=1.34                        # S3 + all S3-compatible (MinIO, Backblaze, Wasabi, ...)

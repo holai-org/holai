@@ -1,0 +1,36 @@
+# Music Assistant server — optional sidecar for the "media_library" plugin.
+#
+# The installer/doctor merges this file into the main stack (COMPOSE_FILE in
+# .env — plugin compose autodiscovery), BUT the service carries a compose
+# profile: a plain `docker compose up -d` will NOT install it. Start it only
+# once the media_library plugin is enabled in the dashboard:
+#   docker compose --profile media-assistant up -d music-assistant
+#
+# MA discovers and streams to players with multicast (mDNS/uPnP), so it
+# wants HOST networking — on Docker Desktop enable "Host networking" in
+# Settings → Resources. Without it, software players still work but
+# AirPlay/Chromecast/Sonos discovery does not.
+#
+# Web dashboard + JSON API: http://localhost:8095 (the plugin's default
+# URL from inside the core container is http://host.docker.internal:8095).
+# Data lands in server/data/music-assistant/ (bind mount; relative paths
+# resolve against the project dir — the first file of COMPOSE_FILE, i.e.
+# the repo root).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:latest
+    container_name: homelite-music-assistant
+    restart: unless-stopped
+    logging: *logging
+    profiles: ["media-assistant"]
+    network_mode: host
+    volumes:
+      - ./server/data/music-assistant:/data
+    environment:
+      - LOG_LEVEL=info

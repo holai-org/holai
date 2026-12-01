@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup</title>
+<script src="/plugins-i18n.js"></script>
+<style>
+  :root { --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --panel:#ffffff; color-scheme:light; }
+  .dark { --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --panel:#18181b; color-scheme:dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--fg);
+    font:13px/1.35 ui-sans-serif,system-ui,sans-serif; }
+  /* opaque own background: the tile must be readable no matter what the
+     parent page paints behind the iframe */
+  body { background:var(--panel); }
+  #app { height:100%; }
+  .body { height:100%; display:flex; flex-direction:column; justify-content:center; gap:4px; padding:8px 10px; min-width:0; }
+  .k { font-size:11px; color:var(--muted); }
+  .v { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .v.warn { color:#dc2626; }
+</style>
+</head>
+<body>
+<div id="app" class="body"><span class="k" data-i18n="W_TITLE">Last backup</span><span class="v" data-i18n="W_LOADING">Loading…</span></div>
+<script>
+  const applyTheme = (t) => document.documentElement.classList.toggle('dark', t === 'dark');
+  applyTheme(localStorage.getItem('holai_theme') || 'dark');
+  addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(e.data.theme); });
+
+  // token: ?token= rides the URL when a NATIVE client (mobile dashboard)
+  // embeds the widget — the core's authenticate accepts it like the events WS
+  const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('holai_token') || '';
+  const KEY = 'widget:backup:backup-status'; // per-widget cache: instant paint
+  const app = document.getElementById('app');
+  let painted = false;
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function paint(st) {
+    if (!st) return;
+    // lastBackup is an object {at, name, size, kind} — not a timestamp
+    const ts = typeof st.lastBackup === 'number' ? st.lastBackup : st.lastBackup?.at;
+    const d = ts ? new Date(ts) : null;
+    const last = d && !isNaN(d.getTime()) ? d.toLocaleString() : holaiT.t('W_NEVER');
+    const pending = st.pendingRestore ? `<span class="v warn">${esc(holaiT.t('W_PENDING'))}</span>` : '';
+    app.innerHTML =
+      `<span class="k">${esc(holaiT.t('W_TITLE'))}</span><span class="v">${esc(last)}</span>${pending}`;
+  }
+
+  async function load() {
+    let st = null;
+    try {
+      const r = await fetch('/api/v1/plugins/backup/status', { headers: { authorization: `Bearer ${TOKEN}` } });
+      if (r.ok) st = await r.json();
+    } catch { /* keep the last view */ }
+    if (!st) {
+      // a failed fetch must not blank the tile — keep the cached view
+      if (!painted) app.innerHTML = `<span class="k">${esc(holaiT.t('W_TITLE'))}</span><span class="v">${esc(holaiT.t('W_UNREACHABLE'))}</span>`;
+      return;
+    }
+    painted = true;
+    try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private mode */ }
+    paint(st);
+  }
+
+  holaiT.ready.then(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (c) { painted = true; paint(c); } // instant paint from the own cache
+    } catch { /* no cache yet */ }
+    load();
+    setInterval(load, 120000);
+  });
+</script>
+</body>
+</html>

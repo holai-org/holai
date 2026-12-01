@@ -1,0 +1,39 @@
+{
+  "name": "homelite",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HomeLite ai (holai) — voice-first smart home: Node.js core, admin dashboard, Flutter client. Run everything from the root folder.",
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix server/dashboard",
+    "setup:server": "npm install --prefix server",
+    "setup:dashboard": "npm install --prefix server/dashboard",
+
+    "start": "npm start --prefix server",
+    "dev": "npm run dev --prefix server",
+
+    "dashboard:dev": "npm run dev --prefix server/dashboard",
+    "dashboard:build": "npm run build --prefix server/dashboard",
+    "dashboard:preview": "npm run preview --prefix server/dashboard",
+
+    "client:setup": "cd client && flutter create . && flutter pub get",
+    "client:run": "cd client && flutter run",
+    "client:web": "cd client && flutter run -d chrome",
+    "client:build:apk": "cd client && flutter build apk",
+    "client:build:apk:split": "cd client && flutter build apk --split-per-abi",
+    "client:build:web": "cd client && flutter build web",
+    "client:build:windows": "cd client && flutter build windows",
+    "client:build:linux": "cd client && flutter build linux",
+    "client:build:macos": "cd client && flutter build macos",
+    "client:build:ios": "cd client && flutter build ipa",
+
+    "docker:up": "docker compose --env-file .env.dev up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f core",
+    "docker:flash": "docker compose --profile flash up -d",
+    "docker:llm": "docker compose --profile llm up -d"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

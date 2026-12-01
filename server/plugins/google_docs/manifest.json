@@ -1,0 +1,53 @@
+{
+  "name": "google_docs",
+  "version": "1.0.0",
+  "description": "Google Documents/Spreadsheets connected accounts: agents store data for the user (append text blocks to docs, rows to sheets) — e.g. a scanned bill recorded into a spreadsheet. Admin connects several Google accounts via OAuth buttons on the plugin page and addresses them by name.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "accounts",
+          "save",
+          "record"
+        ],
+        "description": "'accounts' lists connected Google accounts (labels + emails); 'save' appends a dated text block to a Google Doc; 'record' appends a data row to a Google Sheet"
+      },
+      "account": {
+        "type": "string",
+        "description": "Which connected account to use: its label (e.g. 'work') or email; ALWAYS omit when the user did not name one — omitted means the default (first connected) account"
+      },
+      "title": {
+        "type": "string",
+        "description": "Target document/spreadsheet by name, e.g. 'notes' or 'bills-2026'; created in the user's Google Drive root when it does not exist yet. Use the EXACT short name the user said (e.g. 'write to notes …' → title 'notes')"
+      },
+      "text": {
+        "type": "string",
+        "description": "Text to store (action 'save'), appended as a dated block on top of the document"
+      },
+      "values": {
+        "type": "object",
+        "description": "Data row (action 'record'), object like { vendor: 'Shop', total: 12.4, date: '2026-10-23' } — one column per key"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Google Documents/Sheets",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [],
+    "minRole": "user"
+  },
+  "control": {
+    "actions": [
+      "save",
+      "record"
+    ],
+    "description": "writes into Google Docs"
+  }
+}

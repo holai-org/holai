@@ -1,0 +1,20 @@
+{
+  "TITLE": "Google Documents/Sheets",
+  "HINT": "Connectez des comptes Google ; l'agent y range les données par leur nom (« enregistre cette facture dans mon tableur »). Plusieurs comptes sont autorisés — donnez à chacun un petit nom ci-dessous.",
+  "LABEL_NAME": "Nom du compte (libellé) pour la prochaine connexion",
+  "PH_ACCOUNT": "ex. personnel / travail / factures",
+  "BTN_CONNECT": "Connecter Google",
+  "LABEL_ACCOUNTS": "Comptes connectés",
+  "LOADING": "chargement…",
+  "NO_ACCOUNTS": "aucun compte connecté pour l'instant",
+  "BTN_RECONNECT": "Reconnecter",
+  "BTN_DISCONNECT": "Déconnecter",
+  "SINCE": "depuis",
+  "NOT_CONFIGURED": "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET ne sont pas encore définis — voir le bloc de configuration ci-dessous.",
+  "SETUP_P1": "Première configuration (une fois par maison) : créez un projet Google Cloud, activez l'API Google Docs, l'API Google Sheets et l'API Google Drive, créez des identifiants de consentement OAuth (type Application Web) et autorisez cet URI de redirection :",
+  "SETUP_P2": "Placez ensuite GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET dans l'écran des variables d'environnement (Tableau de bord → Réglages). Les consentements en mode test exigent que le compte soit ajouté comme utilisateur test dans la console Google Cloud.",
+  "SETUP_BOTH": "Cette SEULE adresse de redirection est partagée par tous les plugins Google holai (Documents/Sheets, Caméras…) — ajoutez-la dans la console Google Cloud sous « Authorized redirect URIs », exactement telle quelle.",
+  "CLICK_COPY": "cliquer pour copier",
+  "COPIED": "copié ✓",
+  "POPUP_BLOCKED": "La fenêtre surgissante a été bloquée — autorisez les pop-ups pour cette page et appuyez à nouveau sur Connecter."
+}

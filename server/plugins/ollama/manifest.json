@@ -1,0 +1,48 @@
+{
+  "name": "ollama",
+  "version": "1.0.0",
+  "description": "Internal LLM for the assistant: downloads and runs an Ollama model as the conversational fallback — every request the other tools cannot serve (small talk, 'what is the weather', explanations) is answered by this local model. The default model is qwen3:1.7b; the admin can switch to gemma3:1b, llama3.2:1b, llama3.2:3b or any other name Ollama can pull.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "ask",
+          "models",
+          "install",
+          "set"
+        ],
+        "description": "'ask' sends the prompt to the local model (used internally as the no-tool fallback); 'models' lists installed models; 'install' downloads a new model; 'set' makes a model the default for future answers"
+      },
+      "prompt": {
+        "type": "string",
+        "description": "Text for action='ask'"
+      },
+      "model": {
+        "type": "string",
+        "description": "Model name for install/set, e.g. qwen3:1.7b (default), gemma3:1b, llama3.2:1b, llama3.2:3b, qwen3:0.6b, tinyllama — any tag on ollama.com"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Ollama (internal LLM)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "ollama:read"
+    ],
+    "minRole": "user"
+  },
+  "control": {
+    "actions": [
+      "install",
+      "set"
+    ],
+    "description": "installs/switches the assistant model"
+  }
+}

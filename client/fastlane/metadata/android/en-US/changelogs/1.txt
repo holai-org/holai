@@ -1,0 +1,1 @@
+First public release: hold-to-talk voice, home dashboard with device widgets and cameras, event notifications, encrypted remote access via your own hub.

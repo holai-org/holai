@@ -1,0 +1,20 @@
+{
+  "TITLE": "Google Dokumenty/Arkusze",
+  "HINT": "Podłącz konta Google; agent zapisuje w nich dane pod ich nazwą (\"zapisz tę fakturę w moim arkuszu\"). Dozwolonych jest kilka kont — nadaj każdemu krótką nazwę poniżej.",
+  "LABEL_NAME": "Nazwa konta (etykieta) dla następnego połączenia",
+  "PH_ACCOUNT": "np. prywatne / praca / faktury",
+  "BTN_CONNECT": "Połącz Google",
+  "LABEL_ACCOUNTS": "Połączone konta",
+  "LOADING": "ładowanie…",
+  "NO_ACCOUNTS": "brak jeszcze podłączonych kont",
+  "BTN_RECONNECT": "Połącz ponownie",
+  "BTN_DISCONNECT": "Rozłącz",
+  "SINCE": "od",
+  "NOT_CONFIGURED": "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET nie są jeszcze ustawione — patrz blok konfiguracji poniżej.",
+  "SETUP_P1": "Konfiguracja początkowa (raz na dom): utwórz projekt w Google Cloud, włącz Google Docs API, Google Sheets API i Google Drive API, utwórz dane logowania OAuth (typ Aplikacja internetowa) i dopuść ten URI przekierowania:",
+  "SETUP_P2": "Następnie wpisz GOOGLE_CLIENT_ID oraz GOOGLE_CLIENT_SECRET na ekranie zmiennych środowiskowych (Panel → Ustawienia). W trybie testowym konto musi być dodane jako użytkownik testowy w konsoli Google Cloud.",
+  "SETUP_BOTH": "Ten JEDEN adres przekierowania współdzielą wszystkie wtyczki Google w holai (Dokumenty/Arkusze, Kamery…) — dodaj go dokładnie w takiej postaci pod „Authorized redirect URIs” w konsoli Google Cloud.",
+  "CLICK_COPY": "kliknij, aby skopiować",
+  "COPIED": "skopiowano ✓",
+  "POPUP_BLOCKED": "Wyskakujące okno zostało zablokowane — zezwól na pop-upy dla tej strony i ponownie naciśnij Połącz."
+}

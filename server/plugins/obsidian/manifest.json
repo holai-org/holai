@@ -1,0 +1,72 @@
+{
+  "name": "obsidian",
+  "version": "1.0.0",
+  "description": "The household's personal knowledge base (\"second brain\") — an Obsidian vault of markdown notes the agent can search, read, extend and prune: facts the family wants remembered, recipes, warranties, routines. Tool actions: search, read, write, append, list and delete notes, list tags, show the git change history. Driving the obsidian-mcp-server against the running Obsidian app is the full-featured path; when the app is closed, a direct-file fallback still reads, writes and searches the vault.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "search",
+          "read",
+          "write",
+          "append",
+          "list",
+          "tags",
+          "delete",
+          "history",
+          "status"
+        ],
+        "description": "'search' finds notes matching a query (snippets); 'read' returns one note's markdown; 'write' creates or completely overwrites a note; 'append' adds text to the end of a note (creates it when missing) — the right action for saving a new fact; 'list' shows notes and folders; 'tags' lists vault tags by usage; 'delete' removes one note if confirm=true; 'history' lists recent git commits of the vault; 'status' reports vault size and whether the Obsidian connection is up"
+      },
+      "query": {
+        "type": "string",
+        "description": "Search words for action='search'"
+      },
+      "path": {
+        "type": "string",
+        "description": "Vault-relative note path for read/write/append/list/delete, e.g. 'Recipes/Pancakes.md'"
+      },
+      "content": {
+        "type": "string",
+        "description": "Markdown content for write/append"
+      },
+      "confirm": {
+        "type": "boolean",
+        "description": "MUST be true for action='delete'"
+      },
+      "limit": {
+        "type": "number",
+        "description": "Max results for search/list/tags/history"
+      }
+    },
+    "required": [
+      "action"
+    ]
+  },
+  "ui": {
+    "title": "Obsidian (knowledge base)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "obsidian:read",
+      "obsidian:write"
+    ],
+    "minRole": "user"
+  },
+  "backup": {
+    "include": [
+      "vault"
+    ]
+  },
+  "control": {
+    "actions": [
+      "write",
+      "append",
+      "delete"
+    ],
+    "description": "writes into the Obsidian vault"
+  }
+}

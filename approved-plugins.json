@@ -1,0 +1,4 @@
+{
+  "_doc": "Curated allowlist of APPROVED community plugins (docs/marketplace.md 'Plugin verification & trust'). Every npm package name listed here has been reviewed by the holai-org team: repository inspected, publisher verified, code read. Packages in the @holai-org npm scope are official by construction and do NOT need to be listed here. Anything not in this file and outside the @holai-org scope is treated as UNVERIFIED — the dashboard requires an explicit install-at-own-risk acknowledgment. Entries are plain npm package names; unreachable/missing file degrades to an empty list (nothing becomes approved by accident).",
+  "approved": []
+}

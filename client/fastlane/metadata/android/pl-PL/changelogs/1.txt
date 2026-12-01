@@ -1,0 +1,1 @@
+Pierwsze publiczne wydanie: głos z przytrzymanym przyciskiem, panel domu z widżetami i kamerami, powiadomienia o zdarzeniach, szyfrowany dostęp zdalny przez własny hub.

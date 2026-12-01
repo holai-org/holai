@@ -1,0 +1,14 @@
+holai est le client mobile pour le cœur domotique holai (auto-hébergé, vos données restent chez vous).
+
+Maintenez le bouton, parlez, et votre maison répond avec une voix générée : lumières, scénarios, caméras, météo, musique, rappels. Le gros du travail (reconnaissance vocale, modèle de langage, synthèse vocale) se fait sur VOTRE serveur, jamais dans le cloud — le client n'envoie rien nulle part, sauf chez vous.
+
+Points forts :
+• Commandes vocales bouton maintenu, avec réponse parlée
+• Tableau de bord du foyer : widgets d'appareils en direct, caméras, scénarios
+• Les détections et événements importants arrivent en vraies notifications (les alarmes réveillent même un téléphone verrouillé)
+• Les conversations restent sur l'appareil, par foyer — rien n'est envoyé ailleurs
+• Accès distant via votre propre hub avec chiffrement de bout en bout (appairage QR, le hub ne voit jamais le texte en clair)
+• Onglet tableau de bord web pour les écrans d'administration
+• Interface en allemand, anglais, espagnol, français, néerlandais, polonais et russe
+
+Le client nécessite une instance holai en fonctionnement (documentation sur holai.org).

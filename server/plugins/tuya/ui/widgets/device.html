@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device</title>
+<script src="/plugins-i18n.js"></script>
+<style>
+  :root { --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --bg:#f4f4f5; --line:#16a34a; --panel:#ffffff; color-scheme:light; }
+  .dark { --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --bg:#27272a; --line:#22c55e; --panel:#18181b; color-scheme:dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--fg);
+    font:13px/1.35 ui-sans-serif,system-ui,sans-serif; }
+  /* opaque own background: the tile must be readable no matter what the
+     parent page paints behind the iframe */
+  body { background:var(--panel); display:flex; flex-direction:column; }
+  /* #app is the height-constrained flex column — without it the inner
+     list grows to full content height and no scrollbar ever appears */
+  #app { height:100%; min-height:0; display:flex; flex-direction:column; }
+  .head { display:flex; align-items:center; gap:8px; padding:8px 32px 4px 10px;
+    font-weight:600; min-width:0; flex:0 0 auto; }
+  .head .name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .head .st { font-size:11px; color:var(--muted); flex-shrink:0; }
+  /* the dot comes BEFORE the device name: "• котельня электро" */
+  .head .dot { margin-right:2px; }
+  /* live status dot: green pulsing = online, red pulsing = offline */
+  .dot { position:relative; width:8px; height:8px; flex-shrink:0; display:inline-block; }
+  .dot::before { content:''; position:absolute; inset:0; border-radius:50%;
+    background:currentColor; opacity:.55; animation:pulse 1.6s ease-out infinite; }
+  .dot::after { content:''; position:absolute; inset:0; border-radius:50%; background:currentColor; }
+  .dot.on { color:#22c55e; } .dot.off { color:#dc2626; }
+  @keyframes pulse { 0% { transform:scale(1); opacity:.55; }
+    70%, 100% { transform:scale(2.3); opacity:0; } }
+  .body { flex:1 1 0; min-height:0; overflow-y:auto; padding:0 10px 10px; }
+  .row { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--border); }
+  .row:last-child { border-bottom:0; }
+  .row .lbl { width:36%; min-width:0; font-size:12px; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .val { font-size:12px; font-weight:600; white-space:nowrap; }
+  .row .delta { font-size:11px; color:var(--muted); white-space:nowrap; }
+  .up { color:#16a34a; } .down { color:#dc2626; }
+  .sw { position:relative; width:32px; height:18px; border-radius:9px; background:var(--bg);
+    border:1px solid var(--border); cursor:pointer; transition:background .15s; flex-shrink:0; }
+  .sw::after { content:''; position:absolute; top:1px; left:1px; width:14px; height:14px;
+    border-radius:50%; background:var(--muted); transition:transform .15s; }
+  .sw.on { background:#16a34a; border-color:#16a34a; }
+  .sw.on::after { transform:translateX(12px); background:#fff; }
+  .sw:disabled { opacity:.4; cursor:default; }
+  .empty { height:100%; display:grid; place-items:center; text-align:center; color:var(--muted); padding:12px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="empty" data-i18n="W_LOADING">Loading…</div></div>
+<script>
+  const applyTheme = (t) => document.documentElement.classList.toggle('dark', t === 'dark');
+  applyTheme(localStorage.getItem('holai_theme') || 'dark');
+  addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(e.data.theme); });
+
+  // token: ?token= rides the URL when a NATIVE client (mobile dashboard)
+  // embeds the widget — the core's authenticate accepts it like the events WS
+  const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('holai_token') || '';
+  const AUTH = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  const DEV = new URLSearchParams(location.search).get('dev') || '';
+  const KEY = `widget:tuya:device:${DEV}`; // per-widget cache: instant paint
+  const app = document.getElementById('app');
+  let device = null;
+  let lastOk = 0; // last successful data fetch — a stale view must not look live
+  // per-instance settings via ?s=<json>: chart period + which parameters
+  let S = {};
+  try { S = JSON.parse(new URLSearchParams(location.search).get('s') || '{}'); } catch { /* bad s */ }
+  const PERIOD_MS = { day: 24 * 3600000, week: 7 * 24 * 3600000, month: 30 * 24 * 3600000 };
+  const periodMs = () => PERIOD_MS[S.period] || PERIOD_MS.day;
+
+  const FAM = [
+    ['temperature', ['va_temperature', 'temp_current', 'temp_current_external', 'temperature', 'temp_current_c'], '°', 'DP_TEMP_CURRENT'],
+    ['humidity', ['va_humidity', 'humidity_value', 'humidity'], '%', 'DP_HUMIDITY'],
+    ['voltage', ['cur_voltage', 'voltage', 'voltage_a', 'voltage_b', 'voltage_c'], ' V', 'DP_VOLTAGE'],
+    ['current', ['cur_current', 'current'], ' A', 'DP_CURRENT'],
+    ['power', ['cur_power', 'power'], ' W', 'DP_POWER'],
+    ['energy', ['add_ele', 'electricity', 'add_electric', 'add_electrical_energy'], ' kWh', 'DP_ADD_ELE'],
+    ['illuminance', ['illuminance_value'], ' lx', 'DP_ILLUMINANCE_VALUE'],
+    ['battery', ['battery_percentage', 'battery'], '%', 'DP_BATTERY'],
+  ];
+  const DP = {
+    va_temperature: 'DP_VA_TEMPERATURE', temperature: 'DP_TEMPERATURE',
+    temp_current_external: 'DP_TEMP_CURRENT_EXTERNAL', va_humidity: 'DP_VA_HUMIDITY',
+    humidity_value: 'DP_HUMIDITY_VALUE', cur_voltage: 'DP_CUR_VOLTAGE',
+    cur_current: 'DP_CUR_CURRENT', cur_power: 'DP_CUR_POWER', add_ele: 'DP_ADD_ELE',
+    illuminance_value: 'DP_ILLUMINANCE_VALUE', battery_percentage: 'DP_BATTERY_PERCENTAGE',
+  };
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  // Tuya encodes sensor values as scaled integers (231 → 23.1 with scale 1);
+  // the device summary carries the resolved scales — apply them here
+  function scaled(d, code, raw) {
+    const sc = d?.scales?.[code];
+    return Number.isFinite(sc) && sc > 0 ? raw / (10 ** sc) : raw;
+  }
+  const switchState = (d) => Object.entries(d.status || {}).some(([k, v]) => k.startsWith('switch') && (v === true || v === 'true'));
+  const toggleable = (d) => (d.commands || []).includes('on') && (d.commands || []).includes('off');
+  function sensorCodes(d) {
+    const st = d.status || {};
+    const out = [];
+    for (const [, codes, unit, lbl] of FAM) {
+      const code = codes.find((c) => st[c] !== undefined && Number.isFinite(Number(st[c])));
+      if (code) out.push({ code, unit, label: lbl });
+    }
+    return out;
+  }
+  function labelOf(r) {
+    const dpKey = DP[r.code] || r.label;
+    const w = holaiT.t(dpKey);
+    return w === dpKey ? (holaiT.t(r.label) === r.label ? r.code : holaiT.t(r.label)) : w;
+  }
+
+  function spark(series) {
+    const W = 120, H = 26, P = 2;
+    if (!series || series.length < 2) return '';
+    const vals = series.map((s) => s[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const spanV = hi - lo || 1;
+    const spanT = series[series.length - 1][0] - series[0][0] || 1;
+    const pts = series
+      .map(([t, v]) => `${(P + ((t - series[0][0]) / spanT) * (W - 2 * P)).toFixed(1)},${(H - P - ((v - lo) / spanV) * (H - 2 * P)).toFixed(1)}`)
+      .join(' ');
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">` +
+      `<polyline points="${pts}" fill="none" stroke="var(--line)" stroke-width="1.5"/></svg>`;
+  }
+
+  const fmt = (v, unit) => `${Math.round(v * 100) / 100}${esc(unit)}`;
+  function delta(cur, series) {
+    if (!series || series.length < 2) return '';
+    const avg = series.reduce((a, s) => a + s[1], 0) / series.length;
+    const d = cur - avg;
+    if (Math.abs(d) < Math.max(0.01, Math.abs(avg) * 0.001)) return '·';
+    return d > 0 ? '<span class="up">↑</span>' : '<span class="down">↓</span>';
+  }
+
+  function render() {
+    if (!device) { app.innerHTML = `<div class="empty">${esc(holaiT.t('W_LOADING'))}</div>`; return; }
+    // settings: only the selected parameters are charted (empty = all)
+    let readings = sensorCodes(device);
+    if (Array.isArray(S.codes) && S.codes.length) {
+      readings = readings.filter((r) => S.codes.includes(r.code));
+    }
+    // a view older than 5 min is stale — the dot drops to red so a cached
+    // snapshot can never pose as a live green device
+    const stale = !lastOk || Date.now() - lastOk > 5 * 60000;
+    let html =
+      `<div class="head"><span class="dot ${device.online && !stale ? 'on' : 'off'}" title="${device.online && !stale ? '' : esc(holaiT.t('W_OFFLINE'))}"></span>` +
+      `<span class="name" title="${esc(device.name)}">${esc(device.name)}</span></div><div class="body">`;
+    // charts-only card: on/off lives in the Devices overview widget
+    if (!readings.length) {
+      html += `<div class="empty" style="height:auto">${esc(holaiT.t('W_NO_DATA'))}</div>`;
+    }
+    for (const r of readings) {
+      const cur = scaled(device, r.code, Number(device.status[r.code]));
+      const series = (device.chart || {})[r.code];
+      html += `<div class="read row"><span class="lbl">${esc(labelOf(r))}</span>` +
+        `<span class="val">${fmt(cur, r.unit)}</span><span class="delta">${delta(cur, series)}</span>` +
+        `<span class="spark">${spark(series)}</span></div>`;
+    }
+    html += '</div>';
+    app.innerHTML = html;
+  }
+
+  // ---- per-widget settings: the widget exposes its schema as a global —
+  // the dashboard (same-origin parent) calls it directly, which is
+  // race-free; it re-opens this iframe with ?s=<json> on apply ----
+  window.holaiWidgetSettings = (draft) => {
+    if (!device) return null; // not loaded yet — the dashboard retries
+    const S2 = { ...S, ...(draft || {}) };
+    return {
+      fields: [
+        {
+          id: 'period',
+          type: 'select',
+          label: holaiT.t('W_PERIOD'),
+          options: [
+            { v: 'day', l: '24 h' },
+            { v: 'week', l: '7 d' },
+            { v: 'month', l: '30 d' },
+          ],
+        },
+        {
+          id: 'codes',
+          type: 'multi',
+          label: holaiT.t('W_CHARTS'),
+          options: sensorCodes(device).map((r) => ({ v: r.code, l: labelOf(r) })),
+        },
+      ],
+      values: S2,
+    };
+  };
+
+  async function load() {
+    if (!DEV) return;
+    try {
+      const r = await fetch(`/api/v1/plugins/tuya/device/${encodeURIComponent(DEV)}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+      if (r.ok) {
+        const j = await r.json();
+        if (j.device) {
+          device = { ...(device || {}), ...j.device, chart: device?.chart || null };
+          lastOk = Date.now();
+          device._ts = lastOk;
+          try { localStorage.setItem(KEY, JSON.stringify(device)); } catch { /* private mode */ }
+        }
+      }
+    } catch { /* keep the last view */ }
+    render();
+    if (device) loadCharts();
+  }
+
+  // history per sensor code for the configured period (auto bucket)
+  async function loadCharts() {
+    const codes = sensorCodes(device)
+      .filter((r) => !(Array.isArray(S.codes) && S.codes.length) || S.codes.includes(r.code));
+    const chart = {};
+    const from = Date.now() - periodMs();
+    await Promise.all(codes.map(async (r) => {
+      try {
+        const to = Date.now();
+        const u = `/api/v1/plugins/tuya/device/${encodeURIComponent(DEV)}/history` +
+          `?from=${from}&to=${Date.now()}&code=${encodeURIComponent(r.code)}`;
+        const res = await fetch(u, { headers: { authorization: `Bearer ${TOKEN}` } });
+        if (res.ok) {
+          const j = await res.json();
+          if (!j.empty && Array.isArray(j.series)) chart[r.code] = j.series;
+        }
+      } catch { /* chart gap — the value row still shows */ }
+    }));
+    device.chart = chart;
+    render();
+    try { localStorage.setItem(KEY, JSON.stringify(device)); } catch { /* private mode */ }
+  }
+
+  holaiT.ready.then(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (c) { device = c; lastOk = c._ts || 0; render(); } // instant paint from the own cache
+    } catch { /* no cache yet */ }
+    load();
+    setInterval(load, 120000);
+  });
+</script>
+</body>
+</html>

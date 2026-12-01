@@ -1,0 +1,20 @@
+{
+  "TITLE": "Google Documents/Sheets",
+  "HINT": "Connect Google accounts; the agent stores data in them by name (\"save this bill to my spreadsheet\"). Several accounts are allowed — give each a short name below.",
+  "LABEL_NAME": "Account name (label) for the next Connect",
+  "PH_ACCOUNT": "e.g. personal / work / bills",
+  "BTN_CONNECT": "Connect Google",
+  "LABEL_ACCOUNTS": "Connected accounts",
+  "LOADING": "loading…",
+  "NO_ACCOUNTS": "no accounts connected yet",
+  "BTN_RECONNECT": "Reconnect",
+  "BTN_DISCONNECT": "Disconnect",
+  "SINCE": "since",
+  "NOT_CONFIGURED": "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set yet — see the setup block below.",
+  "SETUP_P1": "First-time setup (once per home): create a Google Cloud project, enable the Google Docs API, Google Sheets API and Google Drive API, make OAuth consent credentials (type Web application) and allow this redirect URI:",
+  "SETUP_P2": "Then put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET into the Env variables screen (Dashboard → Settings). Test-mode consents need the account added as a test user in the Google Cloud console.",
+  "SETUP_BOTH": "This ONE redirect address is shared by every holai Google plugin (Documents/Sheets, Cameras…) — add it under \"Authorized redirect URIs\" in the Google Cloud console exactly as shown.",
+  "CLICK_COPY": "click to copy",
+  "COPIED": "copied ✓",
+  "POPUP_BLOCKED": "The popup was blocked — allow popups for this page and press Connect again."
+}

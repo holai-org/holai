@@ -1,0 +1,14 @@
+# runtime deps of the speaker bridge
+requests>=2.28
+PyYAML>=6.0
+numpy>=1.24
+scipy>=1.10
+scikit-learn>=1.2
+tqdm>=4.64
+onnxruntime>=1.21
+# NOTE: openwakeword is installed with `--no-deps` by install.sh and is NOT
+# listed here — it pins tflite-runtime on Linux, which has no wheels for
+# Python >= 3.13 (Raspberry Pi OS Trixie). The bridge runs it on onnxruntime
+# instead; wake.py auto-detects which backend is importable.
+# LED strip on the ReSpeaker HAT (Linux only, degrades gracefully elsewhere)
+spidev>=3.6; sys_platform == "linux"

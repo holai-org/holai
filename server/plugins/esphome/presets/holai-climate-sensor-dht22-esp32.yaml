@@ -1,0 +1,49 @@
+# holai climate sensor — ESP32 + DHT22/AM2302 on GPIO4
+#
+# Temperature + humidity node for the room profiles in holai (automation
+# triggers, dashboard tiles). Reports to the HA-connected API automatically.
+#
+# Wiring (AM2302 breakout): VCC -> 3V3, DATA -> GPIO4 (4.7k pull-up to 3V3),
+#                           GND -> GND.
+substitutions:
+  name: holai-climate
+  friendly_name: holai climate sensor
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+api:
+  encryption:
+    key: !secret api_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name} setup"
+    password: "configure-me"
+
+captive_portal:
+
+logger:
+
+sensor:
+  - platform: dht
+    pin: GPIO4
+    model: AM2302
+    temperature:
+      name: "${friendly_name} temperature"
+    humidity:
+      name: "${friendly_name} humidity"
+    update_interval: 60s
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "${friendly_name} IP"

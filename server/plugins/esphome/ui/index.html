@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>holai · ESPHome devices</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  body { background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  p.hint { margin: 0 0 16px; font-size: 13px; opacity: 0.65; }
+  .layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .group-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 12px 2px 4px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li button.sel { display: block; width: 100%; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+  li button.sel:hover { background: hsl(240 6% 92% / 0.6); }
+  li button.sel:hover { background: hsl(240 6% 22% / 0.6); }
+  li button.sel.active { background: hsl(240 6% 94%); border-color: hsl(240 6% 84%); font-weight: 600; }
+  li button.sel.active { background: hsl(240 6% 20%); border-color: hsl(240 6% 30%); }
+  li .sub { display: block; font-size: 11px; font-weight: 400; opacity: 0.55; }
+  .panel { border: 1px solid hsl(240 6% 88%); border-radius: 12px; padding: 14px; }
+  .panel { border-color: hsl(240 6% 26%); }
+  .panel h2 { font-size: 15px; margin: 0 0 4px; }
+  .meta { font-size: 12.5px; opacity: 0.7; margin: 2px 0 10px; }
+  textarea#code { width: 100%; min-height: 380px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; border-radius: 8px; padding: 10px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; resize: vertical; }
+  textarea#code { border-color: hsl(240 6% 28%); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+  button.act { border-color: hsl(240 6% 30%); }
+  button.act.primary { background: hsl(240 5% 12%); color: white; border-color: transparent; }
+  button.act.primary { background: hsl(0 0% 95%); color: black; }
+  button.act:disabled { opacity: 0.45; cursor: default; }
+  button.danger:hover { border-color: hsl(0 70% 50%); color: hsl(0 70% 55%); }
+  input#cfgname, input#cfgdesc { width: 100%; padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; font-size: 13px; margin-bottom: 6px; }
+  input#cfgname, input#cfgdesc { border-color: hsl(240 6% 28%); }
+  label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 6px 0 2px; }
+  #status { font-size: 12.5px; min-height: 18px; margin-top: 10px; }
+  #status.err { color: hsl(0 70% 55%); }
+  esp-web-install-button { display: none; }
+  esp-web-install-button.ready { display: inline-block; }
+  .dialog-back { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); display: none; place-items: center; }
+  .dialog-back.open { display: grid; }
+  .dialog { background: hsl(0 0% 100%); border-radius: 12px; padding: 18px; max-width: 420px; color: hsl(0 0% 10%); }
+  .dialog { background: hsl(240 10% 14%); color: white; }
+
+  /* the dashboard's common theme switch: html.light restores the white palette */
+  html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light code { background: hsl(240 6% 92%); }
+  html.light button.act, html.light a.act { border-color: hsl(240 6% 78%); }
+  html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+  html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 80%); }
+  html.light .panel { border-color: hsl(240 6% 88%); }
+  html.light li:hover { background: hsl(240 6% 94%); }
+  html.light #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light .banner { background: hsl(35 95% 95%); }
+  html.light .ok { color: hsl(140 65% 32%); }
+</style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">🔌 ESPHome devices</h1>
+  <p class="hint" data-i18n="HINT">Choose a configuration (code + description), edit it — editing a predefined config creates a <b>copy</b> — then install it on your device.</p>
+
+  <div class="layout">
+    <div>
+      <div class="group-title" data-i18n="G_PRESET">Predefined (read-only)</div>
+      <ul id="presetList"></ul>
+      <div class="group-title" data-i18n="G_CUSTOM">My configurations</div>
+      <ul id="customList"></ul>
+      <div class="group-title" data-i18n="G_NEW">New</div>
+      <ul><li><button class="sel" id="newBtn" data-i18n="BTN_NEW">➕ New configuration from scratch</button></li></ul>
+      <div class="group-title" data-i18n="G_INSTALL">Install</div>
+      <p class="hint" style="margin:0 0 6px" id="cliInfo"></p>
+    </div>
+
+    <div class="panel" id="editorPanel" hidden>
+      <h2 id="cfgTitle"></h2>
+      <div class="meta" id="cfgMeta"></div>
+      <label class="lbl" for="cfgname" data-i18n="LBL_NAME">Name</label>
+      <input id="cfgname" />
+      <label class="lbl" for="cfgdesc" data-i18n="LBL_DESC">Description</label>
+      <input id="cfgdesc" />
+      <label class="lbl" for="code" data-i18n="LBL_YAML">YAML (esphome)</label>
+      <textarea id="code" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="act primary" id="saveBtn" data-i18n="BTN_SAVE">Save</button>
+        <a id="dlLink"><button class="act" id="dlBtn" data-i18n="BTN_DOWNLOAD">⬇ Download .yaml</button></a>
+        <button class="act danger" id="delBtn" data-i18n="BTN_DELETE">🗑 Delete</button>
+        <span style="flex:1"></span>
+        <button class="act" id="flashBtn" data-i18n-title="TITLE_FLASH" data-i18n="BTN_FLASH" title="Compile the YAML and open the browser flash wizard (ESP Web Tools)">⚡ Compile &amp; flash to device</button>
+        <a id="webBtn" href="https://web.esphome.io/?dashboard_install" target="_blank" rel="noopener"><button class="act" data-i18n="BTN_WEB">🌐 Install via ESPHome Web</button></a>
+      </div>
+      <div id="status"></div>
+      <esp-web-install-button id="espButton" manifest=""></esp-web-install-button>
+    </div>
+  </div>
+
+  <div class="dialog-back" id="confirmDel">
+    <div class="dialog">
+      <b data-i18n="DEL_TITLE">Delete this configuration?</b>
+      <p style="font-size:13px" id="delDesc"></p>
+      <div class="row" style="justify-content:flex-end">
+        <button class="act" id="noDel" data-i18n="BTN_CANCEL">Cancel</button>
+        <button class="act primary" id="yesDel" data-i18n="BTN_DELETE">Delete</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/plugins-i18n.js"></script>
+<script type="module">
+  // esp-web-tools from its official CDN (needs internet once, like the page-open itself)
+  import 'https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module';
+
+  const TOKEN_KEY = 'holai_token';
+  const BASE = '/api/v1/plugins/esphome';
+  const t = (k, v) => window.holaiT.t(k, v);
+
+  const token = localStorage.getItem(TOKEN_KEY);
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+
+  const $ = (id) => document.getElementById(id);
+  let presets = [], custom = [], current = null;
+
+  async function req(path, opts = {}) {
+    const res = await fetch(`${BASE}${path}`, { headers, ...opts });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { msg = (await res.json()).error || msg; } catch {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  status('');
+  window.addEventListener('holaiT:lang', () => refresh());
+  holaiT.ready.then(() => refresh());
+
+  async function refresh() {
+    try {
+      const data = await req('/configs');
+      presets = data.presets; custom = data.custom;
+      const s = await req('/status');
+      $('cliInfo').textContent = s.cliAvailable
+        ? t('CLI_OK')
+        : t('CLI_NO');
+    } catch (err) { status(err.message, true); }
+    render();
+  }
+
+  function render() {
+    $('presetList').innerHTML = presets.map((p) => `
+      <li><button class="sel ${current?.id === p.id ? 'active' : ''}" onclick='openConfig(${esc(p.id)})'>
+        ${escapeHtml(p.name)}<span class="sub">${t('SUB_PRESET', { family: p.family })}</span></button></li>`).join('');
+    $('customList').innerHTML = custom.length ? custom.map((c) => `
+      <li><button class="sel ${current?.id === c.id ? 'active' : ''}" onclick='openConfig(${esc(c.id)})'>
+        ${escapeHtml(c.name)}<span class="sub">${t('SUB_CUSTOM', { info: `${t('META_CUSTOM')} · ${c.chip ?? ''}${c.basedOn ? ` · ${t('COPY_OF', { id: c.basedOn })}` : ''}` })}</span></button></li>`).join('')
+      : `<li><span class="sub" style="padding:6px 9px;display:block">${t('NONE_YET')}</span></li>`;
+  }
+
+  window.openConfig = async (id) => {
+    try {
+      const c = await req(`/configs/${id}`);
+      current = c;
+      $('editorPanel').hidden = false;
+      $('cfgTitle').textContent = c.name;
+      $('cfgMeta').textContent = `${c.custom ? t('META_CUSTOM') : t('META_PRESET')} · ${c.chip || 'ESP32'}${c.basedOn ? ` · ${t('COPY_OF', { id: c.basedOn })}` : ''}`;
+      $('cfgname').value = c.name;
+      $('cfgdesc').value = c.description || '';
+      $('code').value = c.yaml;
+      $('code').readOnly = !c.custom && false; // always editable — saving a preset creates a copy
+      $('delBtn').disabled = !c.custom;
+      $('delBtn').title = c.custom ? t('T_DEL_CUSTOM') : t('T_DEL_PRESET');
+      $('status').textContent = '';
+      $('espButton').classList.remove('ready');
+      render();
+    } catch (err) { status(err.message, true); }
+  };
+
+  $('newBtn').onclick = () => {
+    current = { customDraft: true, id: '', name: t('NEW_DEVICE'), chip: 'ESP32', description: '', yaml: 'esphome:\n  name: my-holai-device\n' };
+    $('editorPanel').hidden = false;
+    $('cfgTitle').textContent = t('NEW_CONFIG');
+    $('cfgMeta').textContent = t('DRAFT');
+    $('cfgname').value = current.name; $('cfgdesc').value = ''; $('code').value = current.yaml;
+    $('delBtn').disabled = true;
+    $('status').textContent = '';
+    render();
+  };
+
+  $('saveBtn').onclick = () => save();
+
+  async function save() {
+    const body = JSON.stringify({ name: $('cfgname').value.trim(), description: $('cfgdesc').value, yaml: $('code').value });
+    status(t('ST_SAVING'));
+    try {
+      if (current.customDraft) {
+        const res = await req('/configs', { method: 'POST', body });
+        current = { custom: true, ...res, yaml: $('code').value, id: res.id };
+        status(t('ST_CREATED', { id: res.id }), false);
+      } else if (current.custom) {
+        const res = await req(`/configs/${current.id}`, { method: 'PUT', body });
+        status(t('ST_SAVED', { ts: res.updatedAt?.replace('T', ' ').slice(0, 19) || '' }));
+      } else {
+        // editing a predefined config always creates a new copy
+        const res = await req('/configs', {
+          method: 'POST',
+          body: JSON.stringify({ name: `${$('cfgname').value.trim() || current.name} (${t('COPY_SUFFIX')})`, description: $('cfgdesc').value, yaml: $('code').value, basedOn: { id: current.id, family: current.family } }),
+        });
+        await openConfig(res.id);
+        status(`${t('ST_COPY', { id: res.id })}`, false);
+      }
+      await refresh(); await openConfigSilently();
+    } catch (err) { status(err.message, true); return false; }
+    return true;
+  }
+
+  async function openConfigSilently() {
+    // after save/copy the current id may have changed — reopen the editor view
+    if (current?.id) {
+      try {
+        const c = await req(`/configs/${current.id}`);
+        current = c;
+        $('cfgTitle').textContent = c.name;
+        $('cfgMeta').textContent = `${c.custom ? t('META_CUSTOM') : t('META_PRESET')} · ${c.chip || 'ESP32'}${c.basedOn ? ` · ${t('COPY_OF', { id: c.basedOn })}` : ''}`;
+        $('cfgname').value = c.name; $('cfgdesc').value = c.description || ''; $('code').value = c.yaml;
+      } catch { /* ignore */ }
+    }
+  }
+
+  $('dlBtn').onclick = () => {
+    if (!current) return false;
+    const blob = new Blob([$('code').value], { type: 'text/x-yaml' });
+    const a = $('dlLink'); a.href = URL.createObjectURL(blob); a.download = `${current.id || 'config'}.yaml`;
+  };
+
+  $('delBtn').onclick = () => {
+    if (!current?.custom) return;
+    $('delDesc').textContent = t('DEL_DESC', { name: current.name });
+    $('confirmDel').classList.add('open');
+  };
+  $('noDel').onclick = () => $('confirmDel').classList.remove('open');
+  $('yesDel').onclick = async () => {
+    $('confirmDel').classList.remove('open');
+    try {
+      await req(`/configs/${current.id}`, { method: 'DELETE' });
+      current = null; $('editorPanel').hidden = true;
+      status(t('ST_DELETED'));
+      await refresh();
+    } catch (err) { status(err.message, true); }
+  };
+
+  $('flashBtn').onclick = async () => {
+    if (!current) return;
+    status(t('ST_FLASHING'));
+    try {
+      const ok = await save(); // ensure the edited copy exists first
+      if (!ok) return;
+      const res = await req(`/build/${current.id}`, { method: 'POST', body: JSON.stringify({}) });
+      status(t('ST_BUILD_OK'));
+      const btn = $('espButton');
+      btn.setAttribute('manifest', `${BASE}/build/${current.id}/manifest`);
+      btn.classList.add('ready');
+    } catch (err) { status(err.message, true); }
+  };
+
+  function status(msg, isErr = false) { $('status').textContent = msg; $('status').className = isErr ? 'err' : ''; }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function esc(s) { return JSON.stringify(s); }
+</script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

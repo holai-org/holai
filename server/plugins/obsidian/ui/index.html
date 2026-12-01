@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>holai · Obsidian (knowledge base)</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    body { background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 680px; }
+    code { font-size: 11.5px; background: hsl(240 6% 92%); padding: 1px 5px; border-radius: 5px; word-break: break-all; }
+    code { background: hsl(240 6% 18%); }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 78%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    button.act { border-color: hsl(240 6% 30%); }
+    button.act.primary { background: hsl(240 5% 12%); color: white; border-color: transparent; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; }
+    input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 80%); background: transparent; color: inherit; font-size: 13px; }
+    input, select { border-color: hsl(240 6% 28%); }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 980px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel { border: 1px solid hsl(240 6% 88%); border-radius: 12px; padding: 14px 16px; }
+    .panel { border-color: hsl(240 6% 26%); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 160px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+    li:hover { background: hsl(240 6% 94%); }
+    li:hover { background: hsl(240 6% 20%); }
+    li .who { display: flex; flex-direction: column; min-width: 220px; }
+    li .who b { font-weight: 600; word-break: break-all; }
+    li .who span { font-size: 11.5px; opacity: 0.6; }
+    li .commit { font-size: 11.5px; opacity: 0.55; font-family: ui-monospace, monospace; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: hsl(0 70% 50%); margin-right: 6px; }
+    .dot.on { background: hsl(140 60% 42%); }
+    .state { font-size: 12px; opacity: 0.8; margin: 0 0 10px; }
+    .ok { color: hsl(140 65% 32%); }
+    .ok { color: hsl(140 60% 55%); }
+    .bad { color: hsl(0 70% 45%); }
+    #err { color: hsl(0 70% 45%); font-size: 12.5px; margin-top: 10px; white-space: pre-wrap; max-width: 680px; }
+    details summary { cursor: pointer; font-size: 13px; }
+    .panel details summary { font-size: 11.5px; opacity: 0.6; user-select: none; }
+    .panel details[open] summary { opacity: 0.85; }
+    ol { margin: 6px 0; padding-left: 20px; font-size: 13px; }
+    ol li { display: list-item; padding: 2px 0; }
+    ol li:hover { background: transparent; }
+  
+  /* the dashboard's common theme switch: html.light restores the white palette */
+  html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light code { background: hsl(240 6% 92%); }
+  html.light button.act, html.light a.act { border-color: hsl(240 6% 78%); }
+  html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+  html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+  html.light input, html.light select, html.light textarea { border-color: hsl(240 6% 80%); }
+  html.light .panel { border-color: hsl(240 6% 88%); }
+  html.light li:hover { background: hsl(240 6% 94%); }
+  html.light #modal { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+  html.light .banner { background: hsl(35 95% 95%); }
+  html.light .ok { color: hsl(140 65% 32%); }
+</style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Obsidian (knowledge base)</h1>
+  <p class="hint" data-i18n="HINT">The household's second brain: an Obsidian vault of markdown notes the agent searches, reads and extends — and which you open and edit in the Obsidian app itself. Everything is committed to git and included in every backup zip.</p>
+
+  <h2 data-i18n="H_STATUS">Status</h2>
+  <div class="panel" id="statusPanel" style="max-width:980px">
+    <div class="state" id="statusLine"><span style="opacity:.5" data-i18n="LOADING">loading…</span></div>
+    <div class="row" id="pcRow" style="margin-top:4px">
+      <span class="state" style="font-weight:600" data-i18n="LBL_OPEN">Folder to open in Obsidian (on the PC)</span>
+      <code id="pcPath" style="font-size:13px">…</code>
+    </div>
+    <div class="row" id="vaultRow" style="margin-top:2px">
+      <span class="state" data-i18n="LBL_VAULT">Vault folder (server-side)</span>
+      <code id="vaultPath">…</code>
+    </div>
+    <ul id="meta"></ul>
+    <div id="err"></div>
+  </div>
+
+  <details class="panel" id="helpPanel" style="max-width:980px;margin-top:12px">
+    <summary data-i18n="HELP_SUMMARY">First-time setup — how the Obsidian app, the agent and this plugin come together</summary>
+    <p class="hint" style="margin:10px 0 6px" data-i18n="HELP_P0">The vault already exists inside the plugin data folder. The agent (including the local Ollama fallback) uses it through obsidian-mcp-server; you use it through the Obsidian app:</p>
+    <ol>
+      <li data-i18n="HELP_S1">Install Obsidian (obsidian.md) on your computer.</li>
+      <li data-i18n="HELP_S2">Start the app, choose "Open folder as vault" and select the vault folder shown above — in the Docker deployment the compose file bind-mounts it to the host folder server/data/plugin-data/obsidian/vault; a bare-metal server serves that very path.</li>
+      <li data-i18n="HELP_S3">In Obsidian: Settings → Community plugins → turn on community plugins, install "Local REST API with MCP" and enable it.</li>
+      <li data-i18n="HELP_S4">In the Local REST API with MCP settings create an API key — the HTTPS port (27124) is always on, that is what the bridge talks to (its self-signed certificate is accepted).</li>
+      <li data-i18n="HELP_S5">Store the same key below (and/or in the OBSIDIAN_API_KEY env variable), pick a bridge transport, press Test.</li>
+    </ol>
+    <p class="hint" style="margin:8px 0 0" data-i18n="HELP_P2">Transports — "sidecar (HTTP)": the obsidian-mcp-server Docker service shipped with this plugin (recommended for the Docker deployment). "spawn (stdio)": the plugin starts the vendored obsidian-mcp-server itself (a bare-metal host needs Node ≥ 24). "off": no bridge — the agent still reads and writes the markdown files directly. When the Obsidian app is closed the file fallback answers automatically.</p>
+  </details>
+
+  <div class="grid">
+    <div class="panel">
+      <h2 style="margin-top:0" data-i18n="H_BRIDGE">Obsidian bridge (obsidian-mcp-server)</h2>
+      <label class="lbl" data-i18n="LBL_MODE">Transport</label>
+      <div class="row">
+        <select id="mode">
+          <option value="auto" data-i18n="MODE_AUTO">auto — sidecar URL or spawn, then file fallback</option>
+          <option value="http" data-i18n="MODE_HTTP">sidecar (HTTP)</option>
+          <option value="spawn" data-i18n="MODE_SPAWN">spawn (stdio, Node ≥ 24 on this host)</option>
+          <option value="off" data-i18n="MODE_OFF">off — only the direct file mode</option>
+        </select>
+      </div>
+      <label class="lbl" data-i18n="LBL_MCP_URL">MCP server URL (sidecar mode)</label>
+      <input id="mcpUrl" class="grow" data-i18n-ph="PH_MCP_URL" placeholder="http://obsidian-mcp:3010" />
+      <label class="lbl" data-i18n="LBL_REST_URL">Local REST API with MCP URL (spawn mode)</label>
+      <input id="restUrl" class="grow" data-i18n-ph="PH_REST_URL" placeholder="https://127.0.0.1:27124" />
+      <label class="lbl" data-i18n="LBL_API_KEY">API key (write-only — stored value never echoed; empty keeps the saved one)</label>
+      <input id="apiKey" class="grow" type="password" data-i18n-ph="PH_API_KEY" placeholder="paste the Local REST API with MCP key" />
+      <label class="lbl"><input id="autoCommit" type="checkbox" checked /> <span data-i18n="LBL_AUTOCOMMIT">Commit every vault change to git automatically</span></label>
+      <div class="row" style="margin-top:10px">
+        <button class="act primary" id="saveSettings" data-i18n="BTN_SAVE">Save</button>
+        <button class="act" id="testBridge" data-i18n="BTN_TEST">Test connection</button>
+        <span id="bridgeMsg" class="ok"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0" data-i18n="H_GIT">Git versioning of the vault</h2>
+      <div class="state" id="gitState"><span style="opacity:.5" data-i18n="LOADING">loading…</span></div>
+      <div class="row">
+        <input id="commitMsg" class="grow" data-i18n-ph="PH_COMMIT" placeholder="commit message (optional)" />
+        <button class="act primary" id="commitNow" data-i18n="BTN_COMMIT">Commit now</button>
+        <span id="commitMsg2" class="ok"></span>
+      </div>
+      <label class="lbl" data-i18n="L_HISTORY">History (newest first)</label>
+      <ul id="history"><li><span style="opacity:.5" data-i18n="LOADING">loading…</span></li></ul>
+    </div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
+  <script>
+    const api = (rel) => `/api/v1/plugins/obsidian${rel}`;
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem('holai_token')}`,
+      'content-type': 'application/json',
+    });
+    const $ = (id) => document.getElementById(id);
+    const t = window.holaiT.t;
+    let settings = null;
+
+    function errClear() { $('err').textContent = ''; }
+    function errText(e) {
+      return e?.body?.error || e?.message || (typeof e === 'string' ? e : JSON.stringify(e));
+    }
+    async function api_ask(rel, opt = {}) {
+      const r = await fetch(api(rel), { headers: headers(), ...opt });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(body.error || `HTTP ${r.status}`), { body });
+      return body;
+    }
+
+    function fmtTime(v) {
+      if (!v) return '';
+      let d;
+      if (typeof v === 'number') d = new Date(v);
+      else { const s = String(v); if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) d = new Date(`${s}:00Z`); else d = new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z'); }
+      if (!d || Number.isNaN(+d)) return v;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    async function loadStatus() {
+      errClear();
+      try {
+        const s = await api_ask('/vault');
+        const dot = s.notes > 0;
+        $('statusLine').innerHTML = `<span class="dot ${dot ? 'on' : ''}"></span>` +
+          `${s.notes} · ${Math.round(s.bytes / 1024)} KB · bridge: ${s.mcpConfigured ? t('ST_BRIDGE_ON') : t('ST_BRIDGE_OFF')}`;
+        $('pcPath').textContent = s.hostPath || s.vault;
+        $('vaultPath').textContent = s.vault;
+        $('meta').innerHTML = '';
+      } catch (e) {
+        $('err').textContent = errText(e);
+        $('statusLine').innerHTML = `<span class="dot"></span>${t('ST_UNREACHABLE')}`;
+      }
+    }
+
+    async function loadSettings() {
+      try {
+        settings = await api_ask('/settings');
+        $('mode').value = settings.mcpMode || 'auto';
+        $('mcpUrl').value = settings.mcpUrl || '';
+        $('restUrl').value = settings.restUrl || '';
+        $('autoCommit').checked = settings.autoCommit !== false;
+        $('apiKey').value = '';
+      } catch (e) { $('err').textContent = errText(e); }
+    }
+
+    async function loadHistory() {
+      try {
+        const { commits } = await api_ask('/history?limit=30');
+        const st = Array.isArray(commits) && commits.length
+          ? t('GIT_CLEAN').replace('{n}', commits[0].hash)
+          : t('GIT_EMPTY');
+        $('gitState').textContent = st;
+        $('history').innerHTML = commits.map((c) =>
+          `<li><span class="commit">${c.hash}</span><span class="who"><b>${c.message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</b><span>${c.author} · ${fmtTime(c.time)}</span></span></li>`,
+        ).join('') || `<li><span style="opacity:.5">${t('GIT_EMPTY')}</span></li>`;
+      } catch (e) { $('gitState').textContent = errText(e); }
+    }
+
+    $('saveSettings').onclick = async () => {
+      const patch = {
+        mcpMode: $('mode').value,
+        mcpUrl: $('mcpUrl').value.trim(),
+        restUrl: $('restUrl').value.trim(),
+        autoCommit: $('autoCommit').checked,
+      };
+      const key = $('apiKey').value.trim();
+      if (key) patch.apiKey = key; // '' = keep the stored key
+      try {
+        await api_ask('/settings', { method: 'PUT', body: JSON.stringify(patch) });
+        $('apiKey').value = '';
+        $('bridgeMsg').textContent = t('SAVED');
+        loadSettings(); loadStatus();
+      } catch (e) { $('err').textContent = errText(e); }
+    };
+
+    $('testBridge').onclick = async () => {
+      $('bridgeMsg').textContent = `${t('TESTING')}…`;
+      try {
+        const r = await api_ask('/test', { method: 'POST', body: '{}' });
+        $('bridgeMsg').textContent = r.ok ? `${t('TEST_OK')} (${r.ms} ms)` : `${t('TEST_FAIL')}: ${r.error || t('TEST_OFFLINE')}`;
+        loadStatus();
+      } catch (e) { $('bridgeMsg').textContent = ''; $('err').textContent = errText(e); }
+    };
+
+    $('commitNow').onclick = async () => {
+      $('commitMsg2').textContent = `${t('COMMITTING')}…`;
+      try {
+        const r = await api_ask('/commit', { method: 'POST', body: JSON.stringify({ message: $('commitMsg').value.trim() }) });
+        $('commitMsg2').textContent = r.committed ? `${t('COMMIT_OK')} ${r.oid || ''}` : t('COMMIT_NOTHING');
+        $('commitMsg').value = '';
+        loadHistory(); loadStatus();
+      } catch (e) { $('commitMsg2').textContent = ''; $('err').textContent = errText(e); }
+    };
+
+    async function render() {
+      await window.holaiT.ready;
+      loadStatus(); loadSettings(); loadHistory();
+    }
+    render();
+    window.addEventListener('holaiT:lang', render);
+    window.addEventListener('storage', (e) => { if (e.key === 'holai_lang') render(); });
+  </script>
+
+  <script>
+    // common theme with the dashboard: black default, localStorage key
+    // 'holai_theme', live switches arrive as postMessage (same-tab iframes
+    // get no storage event of their own parent's writes)
+    (function () {
+      const apply = () => document.documentElement.classList.toggle(
+        'light', localStorage.getItem('holai_theme') === 'light');
+      apply();
+      window.addEventListener('storage', apply);
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'holai-theme') {
+          document.documentElement.classList.toggle('light', e.data.theme === 'light');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

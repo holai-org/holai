@@ -1,0 +1,14 @@
+holai is the phone client for the holai smart-home core (self-hosted, all data stays yours).
+
+You hold the talk button, speak a command, and your home answers with a generated voice: lights, scenarios, cameras, weather, music, reminders. The heavy lifting (speech recognition, language model, voice synthesis) happens on YOUR server, never in the cloud — the client itself sends nothing anywhere except your own home.
+
+Highlights:
+• Hold-to-talk voice commands with a spoken reply
+• Home dashboard with live device widgets, camera snapshots and scenarios
+• Detections and important home events arrive as real notifications (alarms even wake a locked phone)
+• Conversations kept per house on the device — nothing is uploaded
+• Remote access through your own hub with end-to-end encryption (QR-pairing, the hub never sees the plaintext)
+• Web dashboard tab for advanced admin screens
+• Interface in English, German, Spanish, French, Dutch, Polish and Russian
+
+The client needs a running holai instance (docs at holai.org).
