@@ -25,14 +25,14 @@ The admin dashboard with the device widgets — one click on a toggle moves it
 at once, ✓ confirms and the home switches the device:
 
 <p align="center">
-  <video src="docs/media/device-widget-demo.webm" controls muted width="720"></video>
+  <img src="docs/media/device-widget-demo.gif" alt="device widget demo" width="720" />
 </p>
 
 The voice console — one spoken question, transcribed locally, answered by the
 local agent and spoken back by the local TTS:
 
 <p align="center">
-  <video src="docs/media/voice-console-demo.webm" controls muted width="720"></video>
+  <img src="docs/media/voice-console-demo.gif" alt="voice console demo" width="720" />
 </p>
 
 The phone client (Flutter): hold-to-talk voice with quick commands on the left,
@@ -40,8 +40,8 @@ the same home dashboard — camera, weather, device toggles, scenarios — on th
 right:
 
 <p align="center">
-  <video src="docs/media/mobile-voice-demo.webm" controls muted width="350" style="display:inline-block"></video>
-  <video src="docs/media/mobile-dashboard-demo.webm" controls muted width="350" style="display:inline-block"></video>
+  <img src="docs/media/mobile-voice-demo.gif" alt="mobile voice demo" width="350" style="display:inline-block" />
+  <img src="docs/media/mobile-dashboard-demo.gif" alt="mobile dashboard demo" width="350" style="display:inline-block" />
 </p>
 
 ## Quick setup (one script, all OS)

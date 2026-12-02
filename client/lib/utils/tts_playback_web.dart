@@ -1,3 +1,6 @@
+// just_audio's web streaming API (StreamAudioSource/StreamAudioResponse) is
+// still experimental — the only streaming path for TTS playback on the web.
+// ignore_for_file: experimental_member_use
 import 'dart:typed_data';
 
 import 'package:just_audio/just_audio.dart';

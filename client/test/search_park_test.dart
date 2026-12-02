@@ -100,7 +100,7 @@ double _parkTarget(
   int matchLen,
 ) {
   final para = _paragraphOf(tester, bubbleKey);
-  final vp = RenderAbstractViewport.of(para)!;
+  final vp = RenderAbstractViewport.of(para);
   final boxes = para.getBoxesForSelection(TextSelection(
     baseOffset: matchStart,
     extentOffset: matchStart + matchLen,

@@ -191,7 +191,7 @@ class _TourOverlayState extends State<_TourOverlay> {
               }
               final at = cardAt(Size(w, cardH));
               // arrow x within the card: toward the element's center
-              final arrowDx = (hole!.center.dx - at.dx).clamp(28.0, w - 28.0);
+              final arrowDx = (hole.center.dx - at.dx).clamp(28.0, w - 28.0);
               // the apex must POINT at the element: card below → apex up;
               // card above → apex down
               final Column card = Column(
@@ -353,7 +353,6 @@ class _HintCard extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onNext;
   final VoidCallback onSkip;
-  final ValueChanged<Size>? onSize;
 
   const _HintCard({
     required this.step,
@@ -362,7 +361,6 @@ class _HintCard extends StatelessWidget {
     required this.onBack,
     required this.onNext,
     required this.onSkip,
-    this.onSize,
   });
 
   @override
@@ -421,8 +419,6 @@ class _HintCard extends StatelessWidget {
         ),
       ),
     );
-    // report the real size to the placer (kept simple: fixed estimate)
-    onSize?.call(const Size(340, 150));
     return card;
   }
 }
