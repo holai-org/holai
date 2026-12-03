@@ -12,6 +12,10 @@ env:
   # pinned to the version the project is developed/verified against
   FLUTTER_VERSION: "3.47.9"
 
+# the release step attaches the APK to the GitHub release (public download)
+permissions:
+  contents: write
+
 jobs:
   analyze-and-test:
     name: Analyze & Test
@@ -105,6 +109,20 @@ jobs:
           path: |
             client/build/app/outputs/bundle/release/app-release.aab
             client/build/app/outputs/flutter-apk/app-release.apk
+
+      # tag builds get a public GitHub Release — the README download badge
+      # links to /releases/latest/download/holai-client.apk (stable name)
+      - name: Publish GitHub release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          cp build/app/outputs/flutter-apk/app-release.apk holai-client.apk
+          cp build/app/outputs/bundle/release/app-release.aab holai-client.aab
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "holai client $TAG" --generate-notes
+          gh release upload "$TAG" holai-client.apk holai-client.aab --clobber
 
   build-ios:
     name: Build iOS (.ipa)

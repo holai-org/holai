@@ -10,6 +10,8 @@
   <a href="https://discord.gg/zBJf8uqpUc"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&logoColor=white" alt="Discord community" /></a>
   &nbsp;
   <a href="https://github.com/holai-org/holai/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white" alt="GitHub Discussions" /></a>
+  &nbsp;
+  <a href="https://github.com/holai-org/holai/releases/latest/download/holai-client.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-2EA043?logo=android&logoColor=white" alt="Download the Android APK" /></a>
 </p>
 
 <p align="center">
@@ -43,6 +45,10 @@ right:
   <img src="docs/media/mobile-voice-demo.gif" alt="mobile voice demo" width="350" style="display:inline-block" />
   <img src="docs/media/mobile-dashboard-demo.gif" alt="mobile dashboard demo" width="350" style="display:inline-block" />
 </p>
+
+The ready Android client is on the
+[Releases page](https://github.com/holai-org/holai/releases/latest) — the
+badge above always points at the newest `holai-client.apk`.
 
 ## Quick setup (one script, all OS)
 
