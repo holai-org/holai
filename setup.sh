@@ -16,15 +16,25 @@
 set -euo pipefail
 
 REPO_URL="${HOLOAI_REPO:-https://github.com/holai-org/holai.git}"
-PORT_DEFAULT="8080"
+PORT_DEFAULT="${HOLOAI_PORT:-8080}"
+# every localhost call (port probe, doctor, core wait, admin login) must
+# NEVER ride a system proxy — proxies answer 503 and lie about the port/core
+export no_proxy="localhost,127.0.0.1,::1"
+export NO_PROXY="localhost,127.0.0.1,::1"
+# piped installs (`curl … | bash`) have no terminal on stdin — every question
+# then falls back to its default, so the whole install runs hands-off
+TTY_OK=0; [ -t 0 ] && TTY_OK=1
 
 # ------------------------------------------------------------------- helpers --
 banner() { echo; echo "=========================================================="; echo "  holai — HomeLite ai installer"; echo "=========================================================="; }
 say()   { echo "› $*"; }
-ask()   { local q="$1" d="${2:-}" a
-  if [ -n "$d" ]; then read -r -p "$q [$d]: " a; echo "${a:-$d}"; else read -r -p "$q: " a; echo "$a"; fi; }
-ask_yn() { local d="${2:-n}" a
-  if [ "$d" = "y" ]; then read -r -p "$1 [Y/n]: " a; else read -r -p "$1 [y/N]: " a; fi
+ask()   { local q="$1" d="${2:-}" a=""
+  if [ "$TTY_OK" = 1 ]; then read -r -p "$q${d:+ [$d]}: " a || a=""; fi
+  echo "${a:-$d}"; }
+ask_yn() { local d="${2:-n}" a=""
+  if [ "$TTY_OK" = 1 ]; then
+    if [ "$d" = "y" ]; then read -r -p "$1 [Y/n]: " a || a=""; else read -r -p "$1 [y/N]: " a || a=""; fi
+  fi
   a="${a:-$d}"; [[ "$a" =~ ^[Yy] ]]; }
 env_value() { grep -m1 "^$1=" .env 2>/dev/null | cut -d= -f2- || true; }
 
@@ -84,6 +94,14 @@ wait_voices() {
 }
 
 # ------------------------------------------------------------------ docker ----
+# port_free → 0 when nothing answers on the given localhost port
+port_free() {
+  local code="000"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://localhost:$1/" 2>/dev/null) || true
+  [ -z "$code" ] && code="000"
+  [ "$code" = "000" ]
+}
+
 ensure_docker() {
   if docker info >/dev/null 2>&1; then
     say "Docker is running."
@@ -139,7 +157,7 @@ ensure_docker() {
 # stack_up → builds/starts with $PROFILES; retry on failure; offers to drop
 # optional profile services when only they fail. Updates global PROFILES.
 stack_up() {
-  local rc
+  local rc tries=0
   say "Building/starting the stack (voice/STT models download on the first start)…"
   while :; do
     set +e
@@ -147,11 +165,17 @@ stack_up() {
     rc=${PIPESTATUS[0]}
     set -e
     [ "$rc" = "0" ] && break
+    tries=$((tries+1))
     echo
     say "The compose build/bring-up FAILED. Most frequent causes:"
     say "  - a network hiccup while downloading a base image (\"TLS handshake timeout\""
     say "    from registry-1.docker.io) — simply retrying usually fixes it;"
     say "  - a broken Dockerfile/requirements — check the lines above this message."
+    # a piped (non-interactive) install must not spin in a yes-loop
+    if [ "$TTY_OK" = 0 ] && [ "$tries" -ge 2 ]; then
+      say "Non-interactive mode: giving up after 2 attempts. Re-run the script later."
+      exit 1
+    fi
     if ! ask_yn "Retry the build now?" y; then
       if [ -n "$PROFILES" ] && ask_yn "Continue WITHOUT the profile service(s) (cameras detector / esphome builder) for now - the core does not need them?" y; then
         PROFILES=""
@@ -278,17 +302,31 @@ doctor() {
       && check ok "GPU compose file" "docker-compose.gpu.yml attached" \
       || check ok "GPU compose file" "not attached (CPU reservations)"
 
-    # plugin compose autodiscovery: every installed plugin
-    # that ships docker-compose.yml must be merged into COMPOSE_FILE
-    local pcomp cf missing_comp=""
+    # plugin compose autodiscovery: only plugins that are ENABLED in the
+    # core need their sidecar compose merged into COMPOSE_FILE — a disabled
+    # plugin's compose file is expected to be absent
+    local pcomp cf missing_comp="" pname enabled_list="" core_ok=0
+    if docker compose ps core >/dev/null 2>&1; then
+      local raw
+      raw=$(docker compose exec -T core node -e '(async()=>{try{const jwt=require("jsonwebtoken");const t=jwt.sign({sub:"doctor",username:"doctor",role:"admin",scopes:["*"]},process.env.JWT_SECRET,{expiresIn:"60s"});const r=await fetch("http://localhost:8080/api/v1/plugins",{headers:{authorization:"Bearer "+t}});const l=await r.json();const arr=Array.isArray(l)?l:(l.plugins||[]);console.log("OK:"+arr.filter(p=>p.enabled).map(p=>p.name).join(","))}catch(e){console.log("")}})()' 2>/dev/null) || raw=""
+      case "$raw" in OK:*) enabled_list="${raw#OK:}" core_ok=1 ;; *) enabled_list="" core_ok=0 ;; esac
+    else
+      core_ok=0
+    fi
     cf="$(env_value COMPOSE_FILE | tr ';:' '\n\n')"
     for pcomp in server/plugins/*/docker-compose.yml; do
       [ -e "$pcomp" ] || continue
+      pname=$(basename "$(dirname "$pcomp")")
+      case ",$enabled_list," in *",$pname,"*) ;; *) continue ;; esac
       echo "$cf" | grep -qx -- "$pcomp" || missing_comp="${missing_comp:+$missing_comp, }$pcomp"
     done
-    [ -n "$missing_comp" ] \
-      && { check warn "plugin compose" "not merged into the stack: $missing_comp — add to COMPOSE_FILE in .env (or re-run setup)"; warns=$((warns+1)); }
-    [ -z "$missing_comp" ] && check ok "plugin compose" "installed plugin compose files merged"
+    if [ "$core_ok" = 0 ]; then
+      check ok "plugin compose" "skipped (core not reachable)"
+    elif [ -n "$missing_comp" ]; then
+      check warn "plugin compose" "not merged into the stack: $missing_comp — add to COMPOSE_FILE in .env (or re-run setup)"; warns=$((warns+1))
+    else
+      check ok "plugin compose" "installed plugin compose files merged"
+    fi
   else
     check fail ".env file" "missing — run repair (recreates the keys)"
     fails=$((fails+1))
@@ -299,7 +337,9 @@ doctor() {
   if [ -f docker-compose.yml ]; then
     local svc missing=0
     for svc in core stt tts; do
-      if docker compose ps --status running "$svc" 2>/dev/null | grep -q .; then
+      # --format: bare `ps` prints the table HEADER even with zero rows,
+      # which made grep claim stopped containers were running
+      if [ -n "$(docker compose ps --format '{{.Name}}' --status running "$svc" 2>/dev/null)" ]; then
         check ok "container $svc" "running"
       else
         check fail "container $svc" "not running — fixable with repair (docker compose up -d --build)"
@@ -307,8 +347,8 @@ doctor() {
       fi
     done
     # optional profiles, no warnings when absent
-    if docker compose ps esphome 2>/dev/null | grep -q .; then check ok "container esphome" "running (flash profile)"; fi
-    if docker compose ps cameras-worker 2>/dev/null | grep -q .; then check ok "container cameras-worker" "running (cameras profile)"; fi
+    if [ -n "$(docker compose ps --format '{{.Name}}' esphome 2>/dev/null)" ]; then check ok "container esphome" "running (flash profile)"; fi
+    if [ -n "$(docker compose ps --format '{{.Name}}' cameras-worker 2>/dev/null)" ]; then check ok "container cameras-worker" "running (cameras profile)"; fi
   fi
   echo
 
@@ -342,7 +382,8 @@ doctor() {
   local port url code
   port="$(env_value PORT)"; port="${port:-$PORT_DEFAULT}"
   url="http://localhost:$port"
-  code=$(curl -s -o /dev/null -w "%{http_code}" "$url/api/v1/plugins" 2>/dev/null || echo 000)
+  code=$(curl -s -o /dev/null -w "%{http_code}" "$url/api/v1/plugins" 2>/dev/null) || true
+  [ -z "$code" ] && code="000"
   case "$code" in
     200|401) check ok "core HTTP" "$url/api/v1 answers (HTTP $code)" ;;
     000)     check fail "core HTTP" "$url does not answer — docker compose logs core"; fails=$((fails+1)) ;;
@@ -419,7 +460,7 @@ repair() {
   # 3) containers (incl. choosing profiles again)
   echo
   say "Containers."
-  if docker compose ps --status running core 2>/dev/null | grep -q .; then
+  if [ -n "$(docker compose ps --format '{{.Name}}' --status running core 2>/dev/null)" ]; then
     say "core/stt/tts are running."
   else
     PROFILES=""
@@ -458,7 +499,16 @@ repair() {
 setup_flow() {
   if [ ! -f docker-compose.yml ]; then
     say "This script was run outside the holai sources — installing them."
-    HOLO_DIR=$(ask "Install directory" "$HOME/holai")
+    HOLO_DIR=$(ask "Install directory" "${HOLOAI_DIR:-$HOME/holai}")
+    while [ -e "$HOLO_DIR" ] && [ -n "$(ls -A "$HOLO_DIR" 2>/dev/null)" ]; do
+      say "$HOLO_DIR already exists and is not empty."
+      if [ "$TTY_OK" = 1 ]; then
+        HOLO_DIR=$(ask "Pick another install directory" "$HOLO_DIR-2")
+      else
+        say "Non-interactive mode: use it, install elsewhere (HOLOAI_DIR=<dir>) or run './setup.sh' inside the existing one to manage it."
+        exit 1
+      fi
+    done
     if command -v git >/dev/null 2>&1; then
       git clone --depth 1 "$REPO_URL" "$HOLO_DIR"
     else
@@ -488,7 +538,10 @@ setup_flow() {
     [ "$k" = "$WHISPER_IDX" ] && echo "  $k) ${WHISPER[$k]}   <- suggested" || echo "  $k) ${WHISPER[$k]}"
   done
   WHISPER_MODEL="${WHISPER[$(ask "STT model (empty = suggested)" "$WHISPER_IDX")]}"
-  if [ -n "$HW_GPU_NAME" ]; then
+  if [ -n "${HOLOAI_STT:-}" ]; then
+    STT_IMAGE="$HOLOAI_STT"
+    say "STT image (HOLOAI_STT): $STT_IMAGE"
+  elif [ -n "$HW_GPU_NAME" ]; then
     if ask_yn "Use the NVIDIA GPU for speech + optional LLM/cameras (recommended)" y; then
       say "GPU mode: $STT_IMAGE + docker-compose.gpu.yml (a larger CUDA image download)"
     else
@@ -571,6 +624,16 @@ setup_flow() {
 
   # port + .env
   HOLO_PORT=$(ask "HTTP port" "$PORT_DEFAULT")
+  # a busy port would only surface as a late compose failure — check now
+  while ! port_free "$HOLO_PORT"; do
+    say "Port $HOLO_PORT is already in use by another service (another holai instance? a web server?)."
+    if [ "$TTY_OK" = 1 ]; then
+      HOLO_PORT=$(ask "Pick another HTTP port" "$((HOLO_PORT + 1))")
+    else
+      say "Non-interactive mode: stop the other service or re-run with HOLOAI_PORT=<port>."
+      exit 1
+    fi
+  done
   JWT_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   if [ -f .env ] && grep -q '^JWT_SECRET=' .env; then
     say ".env already has a JWT_SECRET — keeping it (rotation would invalidate sessions)."
@@ -610,7 +673,8 @@ EOF
   say "Waiting for the core at $URL…"
   up=0
   for _ in $(seq 1 60); do
-    code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/v1/plugins" 2>/dev/null || echo 000)
+    code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/v1/plugins" 2>/dev/null) || true
+    [ -z "$code" ] && code="000"
     [ "$code" != "000" ] && { up=1; break; }
     sleep 2
   done
@@ -623,6 +687,17 @@ EOF
     for p in $enable_plugins; do
       curl -s -o /dev/null -X POST "$URL/api/v1/plugins/$p/enable" \
         -H "Authorization: Bearer $TOKEN" && say "plugin enabled: $p"
+    done
+    # the core defaults EVERY plugin to enabled — the installer promises
+    # "empty = none": explicitly disable everything the user did not pick
+    local installed notp
+    installed=$(curl -s "$URL/api/v1/plugins" -H "Authorization: Bearer $TOKEN" \
+      | grep -o '"name":"[^"]*"' | cut -d'"' -f4) || installed=""
+    for notp in $installed; do
+      case " $enable_plugins " in *" $notp "*) ;; *)
+        curl -s -o /dev/null -X POST "$URL/api/v1/plugins/$notp/disable" \
+          -H "Authorization: Bearer $TOKEN"
+      ;; esac
     done
     if echo " $enable_plugins " | grep -q ' ollama '; then
       # default model choice + the first download (async — progress shows in the admin UI)

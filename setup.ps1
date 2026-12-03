@@ -13,16 +13,24 @@
 # (PowerShell 5.1 compatible.)
 
 $ErrorActionPreference = 'Stop'
+# localhost calls (port probe, doctor, core wait, admin login) must never
+# ride the system proxy - proxies answer 503 and lie about the port/core
+try { [System.Net.WebRequest]::DefaultWebProxy = $null } catch { }
 $RepoUrl = if ($env:HOLOAI_REPO) { $env:HOLOAI_REPO } else { 'https://github.com/holai-org/holai.git' }
+# HOLOAI_YES=1 → fully non-interactive: every question takes its default.
+# HOLOAI_PORT / HOLOAI_DIR pre-answer the port / install directory questions.
+$script:Auto = [bool]$env:HOLOAI_YES
 
 # ---------------------------------------------------------------- helpers -----
 function Banner { Write-Host ("`n" + ('=' * 58) + "`n  holai installer (Windows)`n" + ('=' * 58)) }
 function Say($m) { Write-Host "> $m" }
 function Ask($q, $d) {
+  if ($script:Auto) { if ($d) { return $d } else { return '' } }
   if ($d) { $a = Read-Host "$q [$d]"; if (-not $a) { return $d }; return $a }
   Read-Host $q
 }
 function AskYn($q, $d = 'n') {
+  if ($script:Auto) { return ($d -match '^[Yy]$') }
   $s = if ($d -eq 'y') { '[Y/n]' } else { '[y/N]' }
   $a = Read-Host "$q $s"; $a = if ($a) { $a } else { $d }
   $a -match '^[Yy]$'
@@ -35,6 +43,16 @@ function EnvValue($key) {
   return $null
 }
 function Test-Docker { try { docker info 2>$null | Out-Null; $LASTEXITCODE -eq 0 } catch { $false } }
+
+# Native commands write progress/errors to stderr; with $ErrorActionPreference
+# = 'Stop' a REDIRECTED stderr line becomes a terminating NativeCommandError
+# (docker compose outside a project dir, engine down, ...). Run them with
+# Continue so stderr lines stay harmless data.
+function NativeQuiet {
+  param([scriptblock]$sb)
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { return (& $sb 2>$null) } finally { $ErrorActionPreference = $prev }
+}
 
 # Hardware auto-tune: nvidia GPU + RAM -> default STT image and
 # whisper model size. Returns @{}; VRAM comes from nvidia-smi (Win32 AdapterRAM
@@ -145,16 +163,22 @@ function Stack-Up([object[]]$Profiles = @()) {
 
   # builds fail most often on a network hiccup while pulling a base image
   # (e.g. "TLS handshake timeout" from registry-1.docker.io) - detect and retry.
-  $upOk = $false
+  # A non-interactive run (HOLOAI_YES) must not spin in a yes-loop.
+  $upOk = $false; $tries = 0
   while (-not $upOk) {
     (& docker @composeArgs) | Select-Object -Last 5
     $upOk = ($LASTEXITCODE -eq 0)
     if (-not $upOk) {
+      $tries++
       Say ''
       Say 'The compose build/bring-up FAILED. Most frequent causes:'
       Say '  - a network hiccup while downloading a base image ("TLS handshake timeout"'
       Say '    from registry-1.docker.io) - simply retrying usually fixes it;'
       Say '  - a broken Dockerfile/requirements - check the lines above this message.'
+      if ($script:Auto -and $tries -ge 2) {
+        Say 'Non-interactive mode: giving up after 2 attempts. Re-run the script later.'
+        exit 1
+      }
       if (-not (AskYn 'Retry the build now?' 'y')) {
         if ($Profiles.Count -and (AskYn 'Continue WITHOUT the profile service(s) (cameras detector / esphome builder) for now - the core does not need them?' 'y')) {
           $Profiles = @()
@@ -167,6 +191,17 @@ function Stack-Up([object[]]$Profiles = @()) {
     }
   }
   return $Profiles
+}
+
+# Test-PortBusy → $true when something already answers on the localhost port
+function Test-PortBusy($port) {
+  try {
+    $null = Invoke-WebRequest "http://localhost:$port/" -UseBasicParsing -TimeoutSec 2
+    return $true
+  } catch {
+    if ($_.Exception.Response) { return $true }
+    return $false
+  }
 }
 
 # ---------------------------------------------------------------- doctor ------
@@ -219,15 +254,30 @@ function Invoke-Doctor {
       }
     } else { Check ok 'STT image' "$sttImg" }
     $envText = Get-Content .\.env -Raw
-    # plugin compose autodiscovery: plugins that ship a compose file join COMPOSE_FILE
+    # plugin compose autodiscovery: only plugins that are ENABLED in the
+    # core need their sidecar compose merged into COMPOSE_FILE - a disabled
+    # plugin's compose file is expected to be absent
     $composeChain = if ($envText -match '(?m)^COMPOSE_FILE=(.*)$') { $Matches[1].Trim() } else { '' }
+    $enabledList = ''
+    try {
+      $coreUp = [bool](docker compose ps --format '{{.Name}}' --status running core 2>$null)
+      $coreOk = $false
+      if ($coreUp) {
+        $js = '(async()=>{try{const jwt=require("jsonwebtoken");const t=jwt.sign({sub:"doctor",username:"doctor",role:"admin",scopes:["*"]},process.env.JWT_SECRET,{expiresIn:"60s"});const r=await fetch("http://localhost:8080/api/v1/plugins",{headers:{authorization:"Bearer "+t}});const l=await r.json();const arr=Array.isArray(l)?l:(l.plugins||[]);console.log(arr.filter(p=>p.enabled).map(p=>p.name).join(","))}catch(e){console.log("")}})()'
+        $raw = (NativeQuiet { docker compose exec -T core node -e $js } | Out-String).Trim()
+        if ($raw.StartsWith('OK:')) { $enabledList = $raw.Substring(3); $coreOk = $true }
+      }
+    } catch { }
     $pluginComposes = Get-ChildItem .\server\plugins\*\docker-compose.yml -ErrorAction SilentlyContinue
     $unmerged = @()
     foreach ($pc in $pluginComposes) {
+      $pname = $pc.Directory.Name
+      if ($enabledList -notmatch "(^|,)$pname(,|$)") { continue }
       $rel = ($pc.FullName -replace [regex]::Escape((Get-Location).Path + '\\'), '').Replace('\', '/')
       if (-not $composeChain.Contains($rel)) { $unmerged += $rel }
     }
-    if ($unmerged.Count) { Check warn 'plugin compose' "not merged into the stack: $($unmerged -join ', ') - add to COMPOSE_FILE in .env (or re-run setup)" }
+    if (-not $coreOk) { Check ok 'plugin compose' 'skipped (core not reachable)' }
+    elseif ($unmerged.Count) { Check warn 'plugin compose' "not merged into the stack: $($unmerged -join ', ') - add to COMPOSE_FILE in .env (or re-run setup)" }
     else { Check ok 'plugin compose' 'installed plugin compose files merged' }
     if ($envText -match 'COMPOSE_FILE=.*docker-compose\.gpu\.yml') { Check ok 'GPU compose file' 'docker-compose.gpu.yml attached' }
     else { Check ok 'GPU compose file' 'not attached (CPU reservations)' }
@@ -261,14 +311,16 @@ function Invoke-Doctor {
 
   if (Test-Path .\docker-compose.yml) {
     foreach ($svc in @('core', 'stt', 'tts')) {
-      $running = docker compose ps --status running $svc 2>$null
-      if ($running -and ("$running".Trim().Length -gt 4)) { Check ok "container $svc" 'running' }
+      # --format: bare `ps` prints the table HEADER even with zero rows,
+      # which made the length check claim stopped containers were running
+      $running = NativeQuiet { docker compose ps --format '{{.Name}}' --status running $svc }
+      if ($running) { Check ok "container $svc" 'running' }
       else { Check fail "container $svc" 'not running - fixable with repair (docker compose up -d --build)' }
     }
-    $esphome = docker compose ps esphome 2>$null
-    if ($esphome -and ("$esphome".Trim().Length -gt 4)) { Check ok 'container esphome' 'running (flash profile)' }
-    $worker = docker compose ps cameras-worker 2>$null
-    if ($worker -and ("$worker".Trim().Length -gt 4)) { Check ok 'container cameras-worker' 'running (cameras profile)' }
+    $esphome = NativeQuiet { docker compose ps --format '{{.Name}}' esphome }
+    if ($esphome) { Check ok 'container esphome' 'running (flash profile)' }
+    $worker = NativeQuiet { docker compose ps --format '{{.Name}}' cameras-worker }
+    if ($worker) { Check ok 'container cameras-worker' 'running (cameras profile)' }
   }
   ''
 
@@ -364,7 +416,7 @@ function Invoke-Repair {
   ''
   Say 'Containers.'
   $coreUp = $false
-  try { $coreUp = ("$(docker compose ps --status running core 2>$null)".Trim().Length -gt 4) } catch {}
+  try { $coreUp = [bool](NativeQuiet { docker compose ps --format '{{.Name}}' --status running core }) } catch { }
   if ($coreUp) {
     Say 'core/stt/tts are running.'
   } else {
@@ -397,7 +449,15 @@ function Invoke-Repair {
 function Invoke-Setup {
   if (-not (Test-Path .\docker-compose.yml)) {
     Say 'This script was run outside the holai sources - installing them.'
-    $dir = Ask 'Install directory' "$env:USERPROFILE\holai"
+    $dir = if ($env:HOLOAI_DIR) { $env:HOLOAI_DIR } else { Ask 'Install directory' "$env:USERPROFILE\holai" }
+    while ((Test-Path $dir) -and (Get-ChildItem $dir -Force -ErrorAction SilentlyContinue)) {
+      Say "$dir already exists and is not empty."
+      if ($script:Auto) {
+        Say "Non-interactive mode: use it (run ./setup.ps1 inside), or re-run with HOLOAI_DIR=<other>."
+        exit 1
+      }
+      $dir = Ask 'Pick another install directory' "$dir-2"
+    }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     if (Get-Command git -ErrorAction SilentlyContinue) {
       git clone --depth 1 $RepoUrl $dir
@@ -444,8 +504,9 @@ function Invoke-Setup {
   }
   $wpick = Ask 'STT model (empty = suggested)' $hw.Idx
   $WhisperModel = if ($Whisper.Contains($wpick)) { $Whisper[$wpick] } else { $Whisper[$hw.Idx] }
-  $SttImage = $hw.Image
-  if ($hw.Gpu) {
+  if ($env:HOLOAI_STT) { $SttImage = $env:HOLOAI_STT; Say "STT image (HOLOAI_STT): $SttImage" }
+  else { $SttImage = $hw.Image }
+  if (-not $env:HOLOAI_STT -and $hw.Gpu) {
     if (AskYn 'Use the NVIDIA GPU for speech + optional LLM/cameras (recommended)' 'y') {
       Say "GPU mode: $SttImage + docker-compose.gpu.yml (a larger CUDA image download)"
     } else {
@@ -521,11 +582,20 @@ function Invoke-Setup {
   elseif ($ppick -eq '3') { while (-not $AdminPass) { $AdminPass = Read-Host 'Password' } }
   else {
     $bytes = 1..16 | ForEach-Object { Get-Random -Maximum 255 }
-    $AdminPass = [Convert]::ToBase64String([byte[]]$bytes, 'Base64FormattingOptions.None').Replace('/', 'x').Replace('+', 'y').TrimEnd('=')
+    $AdminPass = [Convert]::ToBase64String([byte[]]$bytes).Replace('/', 'x').Replace('+', 'y').TrimEnd('=')
   }
 
   # port + .env
-  $HoloPort = Ask 'HTTP port' '8080'
+  $HoloPort = if ($env:HOLOAI_PORT) { $env:HOLOAI_PORT } else { Ask 'HTTP port' '8080' }
+  # a busy port would only surface as a late compose failure - check now
+  while (Test-PortBusy $HoloPort) {
+    Say "Port $HoloPort is already in use by another service (another holai instance? a web server?)."
+    if ($script:Auto) {
+      Say "Non-interactive mode: stop the other service or re-run with HOLOAI_PORT=<port>."
+      exit 1
+    }
+    $HoloPort = Ask 'Pick another HTTP port' ([string]([int]$HoloPort + 1))
+  }
   $jwt = (-join ((1..48) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }))
   $envPath = Join-Path (Get-Location) '.env'
   if (Test-Path $envPath) {
@@ -604,9 +674,19 @@ function Invoke-Setup {
   } catch { }
   if ($token) {
     $headers = @{ authorization = "Bearer $token" }
-    foreach ($p in $Enable) {   # persisted in plugin-state.json (survives restart/repair)
+    foreach ($p in $Enable) {   # persisted in the db (survives restart/repair)
       try { Invoke-RestMethod -Method Post -Uri "$url/api/v1/plugins/$p/enable" -Headers $headers | Out-Null; Say "plugin enabled: $p" } catch {}
     }
+    # the core defaults EVERY plugin to enabled - the installer promises
+    # "empty = none": explicitly disable everything the user did not pick
+    try {
+      $installed = (Invoke-RestMethod -Uri "$url/api/v1/plugins" -Headers $headers)
+      foreach ($p in @($installed)) {
+        if ($Enable -notcontains $p.name) {
+          try { Invoke-RestMethod -Method Post -Uri "$url/api/v1/plugins/$($p.name)/disable" -Headers $headers | Out-Null } catch {}
+        }
+      }
+    } catch { }
     if ($Enable -contains 'ollama') {
       # default model choice + the first download (async — progress in the admin UI)
       try {
@@ -637,7 +717,7 @@ function Invoke-Setup {
   Write-Host '  manage/doctor/repair later:     ./setup.ps1 manage|doctor|repair'
   Write-Host ('=' * 58)
   Say $adminUrl
-  if (AskYn 'Open the admin panel now?' 'y') {
+  if (-not $script:Auto -and (AskYn 'Open the admin panel now?' 'y')) {
     if ($up) { Start-Process $adminUrl } else { Say "Open $adminUrl in your browser." }
   }
 }
@@ -646,7 +726,7 @@ function Invoke-Setup {
 Banner
 $mode = ''
 if ($args.Count -gt 0) { $mode = $args[0] }
-$installed = (Test-Path .\.env) -or ((Test-Docker) -and (docker compose ps 2>$null | Select-String 'core' -Quiet))
+$installed = (Test-Path .\.env) -or ((Test-Docker) -and ((NativeQuiet { docker compose ps }) -match '(?m)^\S*core'))
 if (-not $mode -and $installed) {
   ''
   Say 'An installed instance was detected.'
