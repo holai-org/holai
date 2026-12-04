@@ -129,7 +129,7 @@ Le dashboard a une page **Mises à jour du logiciel** (admin) :
   la version précédente et à l'instantané de la base pris avant la mise à
   jour ; les changements faits depuis la mise à jour sont perdus (c'est le
   prix honnête).
-
+- **Mise à jour depuis la console** — le programme de mise à jour prépare lui-même la demande : `./updater/holai-updater.sh update v0.1.1` (ou `update latest`) prend l'instantané de la base de données, tire l'image de la version exacte et remplace le conteneur avec le même filet de sécurité ; `rollback` sans argument revient à la version de l'instantané le plus récent. Fonctionne depuis n'importe quelle console : `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — pour une installation hors du dossier par défaut, ajoutez `HOLOAI_DIR=<dossier>`. Le jumeau Windows en PowerShell (`updater/holai-updater.ps1`) accepte les mêmes arguments.
 Mode manuel (sans utilisateur hôte, ou installations bare-metal) : le
 dashboard montre les commandes au lieu du bouton — `docker compose pull
 core && docker compose up -d core`, ou `git fetch --tags && git checkout

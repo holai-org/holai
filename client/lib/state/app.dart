@@ -22,7 +22,7 @@ import '../utils/tts_playback.dart';
 /// short REASON string (used verbatim in connect error messages) — a silent
 /// catch here is what made "service is unavailable" undiagnosable.
 Future<String?> http_probe_hub(String raw) async {
-  const probeTimeout = Duration(seconds: 5);
+  const probeTimeout = Duration(seconds: 10); // mobile cold-start: DNS+TLS can exceed 5 s
   final base = raw.replaceAll(RegExp('/+\$'), '');
   final url = Uri.parse('$base/health');
   http.Response res;
@@ -754,7 +754,12 @@ class AppController extends ChangeNotifier {
   /// logged-out state or a busy connect simply idles it.
   Future<void> _maybeReturnToLan() async {
     final ap = active;
-    if (!isAuthenticated || ap == null || !ap.viaHub || _connectingBusy || _sweeping) {
+    if (!isAuthenticated ||
+        ap == null ||
+        !ap.viaHub ||
+        _connectingBusy ||
+        _sweeping ||
+        (DateTime.now().isBefore(_manualHubUntil ?? DateTime.fromMillisecondsSinceEpoch(0)))) {
       _lanAliveStreak = 0;
       return;
     }
@@ -781,6 +786,20 @@ class AppController extends ChangeNotifier {
   /// In-flight marker of connect()/connectViaHub(): an availability sweep
   /// must not fight a user-led connect on the settings screen.
   bool _connectingBusy = false;
+
+  /// What a manual connect is currently reaching for (profile url or hub) —
+  /// the settings screen shows the row's loading placeholder from this.
+  String? connectingTo;
+
+  /// What the availability sweep is probing RIGHT NOW ("LAN 192.168…",
+  /// "hub hub.example.com", a house name) — the offline screen reports it
+  /// live instead of a faceless spinner.
+  String sweepTarget = '';
+
+  /// A user-led switch to the hub twin suppresses the automatic LAN-return
+  /// for a while (the auto-return exists for UNINTENDED hub rides — left
+  /// Wi-Fi; an explicit choice deserves a grace window).
+  DateTime? _manualHubUntil;
 
   /// A full availability sweep is running or the watch already probes.
   bool _sweeping = false;
@@ -846,11 +865,16 @@ class AppController extends ChangeNotifier {
         bool ok;
         if (c.viaHub) {
           if (c.hub.isEmpty || c.home.isEmpty || c.hubKey.isEmpty) continue;
+          sweepTarget = 'hub ${c.hub}';
+          notifyListeners();
           ok = await connectViaHub(
               'holai://connect?hub=${Uri.encodeComponent(c.hub)}'
               '&home=${Uri.encodeComponent(c.home)}'
-              '&key=${Uri.encodeComponent(c.hubKey)}');
+              '&key=${Uri.encodeComponent(c.hubKey)}'
+              '${c.ek.isEmpty ? '' : '&ek=${Uri.encodeComponent(c.ek)}'}');
         } else {
+          sweepTarget = 'LAN ${c.name ?? c.url}';
+          notifyListeners();
           ok = await connect(c.url); // probe runs inside
         }
         if (!ok) continue;
@@ -876,6 +900,8 @@ class AppController extends ChangeNotifier {
       return false;
     } finally {
       _sweeping = false;
+      sweepTarget = '';
+      notifyListeners();
     }
   }
 
@@ -892,7 +918,12 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _watchTick() async {
-    if (!hasServer || isAuthenticated || profiles.isEmpty) {
+    // runs while there is no confirmed way in — including an
+    // AUTHENTICATED session whose transport died: the sweep either
+    // switches to an answering twin (seamless, nobody notices) or, when
+    // nothing answers anywhere, reachability=dead kicks the UI to the
+    // offline screen (main.dart checks it before the authenticated state)
+    if (!hasServer || profiles.isEmpty || reachability == Reachability.alive) {
       stopReachabilityWatch();
       return;
     }
@@ -920,6 +951,8 @@ class AppController extends ChangeNotifier {
     }
     if (_connectingBusy) return false;
     _connectingBusy = true;
+    connectingTo = rawUrl;
+    notifyListeners();
     try {
       final url = HolaiApi.normalize(rawUrl);
       if (!await HolaiApi.probe(url)) {
@@ -991,12 +1024,14 @@ class AppController extends ChangeNotifier {
       return false;
     } finally {
       _connectingBusy = false;
+      connectingTo = null;
+      notifyListeners();
     }
   }
 
   /// Remote access: scans the admin "Remote access" QR (or a
   /// pasted `holai://connect?...` string) and attaches through the public hub.
-  Future<bool> connectViaHub(String rawCode) async {
+  Future<bool> connectViaHub(String rawCode, {bool manual = false}) async {
     final parsed = ParsedConnect.parse(rawCode);
     if (parsed == null) {
       lastError = 'this is not a holai connection code';
@@ -1005,6 +1040,8 @@ class AppController extends ChangeNotifier {
     }
     if (_connectingBusy) return false;
     _connectingBusy = true;
+    connectingTo = parsed.hubUrl;
+    notifyListeners();
     try {
       // signature check on the hub itself (public /health, app: "holai-hub")
       final hb = await http_probe_hub(parsed.hubUrl);
@@ -1031,10 +1068,10 @@ class AppController extends ChangeNotifier {
               hubKey: parsed.key,
               ek: parsed.ek);
       if (existing.isEmpty) profiles.add(profile);
-      // a rotation produces a fresh QR (pair key + ek) — rescan must update
-      profile
-        ..hubKey = parsed.key
-        ..ek = parsed.ek;
+      // a rotation produces a fresh QR (pair key + ek) — rescan must update;
+      // a rebuilt code WITHOUT ek (old saved twin) must not wipe the key
+      if (parsed.key.isNotEmpty) profile.hubKey = parsed.key;
+      if (parsed.ek.isNotEmpty) profile.ek = parsed.ek;
       active = profile;
       api = HolaiApi(url, tunnel: tunnel);
       user = null;
@@ -1076,6 +1113,7 @@ class AppController extends ChangeNotifier {
 
       lastError = '';
       reachability = Reachability.alive; // a manual connect is way in too
+      if (manual) _manualHubUntil = DateTime.now().add(const Duration(minutes: 2));
       _startEvents(profile); // remote: hub push · LAN: events websocket
       await _persist();
       notifyListeners();
@@ -1096,6 +1134,8 @@ class AppController extends ChangeNotifier {
       return false;
     } finally {
       _connectingBusy = false;
+      connectingTo = null;
+      notifyListeners();
     }
   }
 
@@ -1654,6 +1694,10 @@ class AppController extends ChangeNotifier {
       if (!switched) {
         lastError = '${t('serviceUnavailable')}\n→ $targetLabel';
         phase = AppPhase.idle;
+        // no twin to fail over to — the availability watch takes over:
+        // it auto-switches when something answers, or kicks to the
+        // offline screen when nothing does (and keeps checking there)
+        startReachabilityWatch();
         notifyListeners();
         return;
       }
@@ -1663,6 +1707,7 @@ class AppController extends ChangeNotifier {
         lastError = '${t('serviceUnavailable')}\n→ $targetLabel';
         debugPrint('send failed on the hub twin too: $e2');
         phase = AppPhase.idle;
+        startReachabilityWatch();
         notifyListeners();
         return;
       }

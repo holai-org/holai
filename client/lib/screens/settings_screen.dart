@@ -159,7 +159,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Text(t('remove')),
           ),
         ],
-        actionsAxis: Axis.horizontal,
         child: const SizedBox.shrink(),
       ),
     );
@@ -196,13 +195,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               isActive: _c.profiles[i].viaHub
                   ? _c.active?.home == _c.profiles[i].home
                   : _c.active?.url == _c.profiles[i].url,
+              // the switch takes seconds (probe + tunnel handshake + login) —
+              // the row shows a spinner and the others wait their turn
+              connecting: _c.connectingTo ==
+                  (_c.profiles[i].viaHub ? _c.profiles[i].hub : _c.profiles[i].url),
+              anyConnecting: _c.connectingTo != null,
               onSwitch: () async {
                 final p = _c.profiles[i];
                 final ok = p.viaHub
                     ? await _c.connectViaHub(
                         'holai://connect?hub=${Uri.encodeComponent(p.hub)}'
                         '&home=${Uri.encodeComponent(p.home)}'
-                        '&key=${Uri.encodeComponent(p.hubKey)}')
+                        '&key=${Uri.encodeComponent(p.hubKey)}'
+                        '${p.ek.isEmpty ? '' : '&ek=${Uri.encodeComponent(p.ek)}'}',
+                        manual: true)
                     : await _c.connect(p.url);
                 if (!mounted) return;
                 setState(() => _message = ok ? t('switchedTo').replaceFirst('{home}', _c.homeName) : _c.lastError);
@@ -374,12 +380,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 class _ServerTile extends StatelessWidget {
   final ServerProfile profile;
   final bool isActive;
+  final bool connecting;   // this row's connect is in flight → spinner
+  final bool anyConnecting; // any row is connecting → other switches wait
   final Future<void> Function() onSwitch;
   final Future<void> Function() onDelete;
 
   const _ServerTile({
     required this.profile,
     required this.isActive,
+    required this.connecting,
+    required this.anyConnecting,
     required this.onSwitch,
     required this.onDelete,
   });
@@ -417,15 +427,24 @@ class _ServerTile extends StatelessWidget {
               labelStyle: const TextStyle(fontSize: 11),
               visualDensity: VisualDensity.compact,
             )
+          else if (connecting)
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: Padding(
+                padding: EdgeInsets.all(2),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
           else
             ShadButton.ghost(
-              onPressed: onSwitch,
+              onPressed: anyConnecting ? null : onSwitch,
               child: Text(t('switchAction')),
             ),
           IconButton(
             icon: const Icon(Icons.delete_outline, size: 20),
             tooltip: t('removeFromList'),
-            onPressed: onDelete,
+            onPressed: anyConnecting ? null : onDelete,
           ),
         ],
       ),

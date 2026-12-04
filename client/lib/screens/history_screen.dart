@@ -79,7 +79,6 @@ class HistoryScreen extends StatelessWidget {
             child: Text(t('delete')),
           ),
         ],
-        actionsAxis: Axis.horizontal,
         child: const SizedBox.shrink(),
       ),
     );

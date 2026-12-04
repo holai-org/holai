@@ -102,7 +102,7 @@ Panel ma stronę **Aktualizacje oprogramowania** (admin):
   żądaniu przez API) — powrót do poprzedniej wersji i migawki bazy sprzed
   aktualizacji; zmiany dokonane po aktualizacji przepadają (to uczciwa
   cena).
-
+- **Aktualizacja z konsoli** — aktualizator sam przygotowuje żądanie: `./updater/holai-updater.sh update v0.1.1` (lub `update latest`) wykonuje kopię bazy, pobiera obraz tej konkretnej wersji i podmienia kontener z tym samym zabezpieczeniem; `rollback` bez argumentów wraca do wersji najnowszej kopii. Działa z dowolnej konsoli: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — dla instalacji poza folderem domyślnym dodaj `HOLOAI_DIR=<folder>`. Bliźniak Windows w PowerShell (`updater/holai-updater.ps1`) przyjmuje te same argumenty.
 Tryb ręczny (bez aktualizatora hosta albo instalacje bare-metal): panel
 zamiast przycisku pokazuje polecenia — `docker compose pull core &&
 docker compose up -d core`, albo `git fetch --tags && git checkout vX.Y.Z

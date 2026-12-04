@@ -1,11 +1,19 @@
 name: Build & publish the core image
 
 # the updater (updater/holai-updater.sh + core updates.js) pulls
-# ghcr.io/<owner>/<repo>/core:<version> — publish exactly that on v* tags
+# ghcr.io/<owner>/<repo>/core:<version> — publish exactly that on v* tags.
+# workflow_dispatch accepts a TAG input to (re)publish an OLD release's
+# image retroactively (releases tagged before this workflow existed have
+# no image at all — the dashboard won't offer them until one exists).
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing git tag to build (e.g. v0.1.1)'
+        required: true
+        type: string
 
 env:
   REGISTRY: ghcr.io
@@ -18,8 +26,19 @@ jobs:
       contents: read
       packages: write
     steps:
-      - name: Checkout code
+      - name: Resolve ref (tag push or dispatch input)
+        id: ref
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout the tag
         uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.ref.outputs.tag }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -31,13 +50,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker meta (version + latest tags)
+      - name: Docker meta (raw tag + semver + latest)
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           # the updater pulls the RAW git tag (updates.js uses tag_name,
-          # e.g. core:v0.1.0); the semver tags are for humans/latest
+          # e.g. core:v0.1.1); the semver tags are for humans/latest
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}

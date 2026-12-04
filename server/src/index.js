@@ -26,7 +26,7 @@ const envStore = new SqlStore('env', {});
 const settingsStore = new SqlStore('settings', {
   aiProvider: { type: 'mock', temperature: 0.2, fallback: { type: 'mock' } },
 });
-const audit = new AuditLog();
+const audit = new AuditLog({ settingsStore });
 // event priorities: rules tag every published event (normal/moderate/alarm),
 // moderate+alarm are audited and feed the alarm endpoints (docs/api.md)
 const eventPriorities = new EventPriorities({ audit });

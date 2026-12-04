@@ -92,13 +92,14 @@ class HolaiApp extends StatelessWidget {
               final Widget screen;
               if (!controller.hasServer) {
                 screen = SetupScreen(controller: controller);
+              } else if (controller.reachability == Reachability.dead) {
+                // the full sweep confirmed NO transport answers: login and
+                // guest are both pointless — and an authenticated session on
+                // a dead transport gets kicked here too; the watch returns
+                // the user automatically on recovery (the token is kept)
+                screen = OfflineScreen(controller: controller);
               } else if (controller.isAuthenticated) {
                 screen = HomeScreen(controller: controller);
-              } else if (controller.reachability == Reachability.dead) {
-                // no way in: login and guest both ride on the transports
-                // that just failed the full sweep — pointless to show the
-                // form; the watch returns the user automatically on recovery
-                screen = OfflineScreen(controller: controller);
               } else {
                 screen = LoginScreen(controller: controller);
               }

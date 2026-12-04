@@ -6,6 +6,21 @@ module.exports = function auditRoutes({ audit }) {
   const router = express.Router();
   router.use(authenticate, requireScope('audit:read'));
 
+  // retention: how many days the audit ring keeps (admin-editable)
+  router.get('/retention', (req, res) => {
+    res.json({ days: audit.retentionDays });
+  });
+
+  router.put(
+    '/retention',
+    requireScope('audit:manage'),
+    (req, res) => {
+      const days = Number((req.body || {}).days);
+      if (!Number.isFinite(days)) return res.status(400).json({ error: 'days must be a number' });
+      res.json({ days: audit.setRetention(days) });
+    }
+  );
+
   router.get('/', (req, res) => {
     res.json(audit.query({
       user: req.query.user,

@@ -126,7 +126,7 @@ Het dashboard heeft een pagina **Software-updates** (admin):
   na het verzoek via de API) — terug naar de vorige versie en de
   databasemomentopname van vóór de update; wijzigingen na de update gaan
   verloren (dat is de eerlijke prijs).
-
+- **Update vanuit de console** — de updater stelt het verzoek zelf op: `./updater/holai-updater.sh update v0.1.1` (of `update latest`) maakt de database-kopie, haalt de image van die exacte versie op en verwisselt de container met hetzelfde vangnet; `rollback` zonder argument gaat terug naar de versie van de nieuwste kopie. Werkt vanuit elke console: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — voor een installatie buiten de standaardmap: `HOLOAI_DIR=<map>` toevoegen. De Windows-tweeling in PowerShell (`updater/holai-updater.ps1`) accepteert dezelfde argumenten.
 Handmatige modus (zonder host-updater, of bare-metal-installaties): het
 dashboard toont in plaats van de knop de commando's — `docker compose pull
 core && docker compose up -d core`, of `git fetch --tags && git checkout

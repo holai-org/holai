@@ -635,6 +635,9 @@ setup_flow() {
     fi
   done
   JWT_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  # pin the compose project name: the updater sidecar must target THIS
+  # project (its own --project-directory would resolve a different name)
+  upsert_env COMPOSE_PROJECT_NAME "$(basename "$HOLO_DIR")"
   if [ -f .env ] && grep -q '^JWT_SECRET=' .env; then
     say ".env already has a JWT_SECRET — keeping it (rotation would invalidate sessions)."
     sed -i.bak -e "s|^PORT=.*|PORT=$HOLO_PORT|; s|^PIPER_VOICES=.*|PIPER_VOICES=$PIPER_VOICES|; s|^WHISPER_MODEL=.*|WHISPER_MODEL=$WHISPER_MODEL|" .env && rm -f .env.bak

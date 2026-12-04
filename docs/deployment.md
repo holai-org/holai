@@ -101,21 +101,34 @@ The dashboard has a **Software updates** page (admin):
   confirm the core takes a **database snapshot**, stages a flat request
   file into `server/data/updates/` and its work ends there — the container
   cannot replace itself.
-- The **host updater** (`updater/holai-updater.sh`, bash + docker CLI — runs
-  on Linux/RPi/macOS/Git-Bash-Windows; needs Compose, falls back to the
-  standalone `docker-compose` binary) picks
-  the request up: it pulls the release image, tags the running image as
-  `holai-core:rollback`, recreates the core container and waits for the
-  HTTP health check. The live progress (pull → swap → health) shows on the
-  same dashboard page. `install-service` registers a systemd user service
-  on Linux/RPi; on macOS/Windows it prints the launchd / Task Scheduler
-  recipe instead (or run it in a terminal while needed).
+- The **updater** ships in the compose stack itself (`updater` service): a
+  small sidecar with the docker socket bind-mounted that watches the staged
+  requests and applies them — pull the release image, tag the running image
+  as `holai-core:rollback`, recreate the core container, wait for the HTTP
+  health check. With it running, the dashboard **Update** button works
+  end-to-end with no console at all. The live progress (pull → swap →
+  health) shows on the same dashboard page. The same script also runs
+  standalone (`updater/holai-updater.sh run` on Linux/RPi/macOS/Git-Bash,
+  `updater/holai-updater.ps1 run` on Windows PowerShell) — `install-service`
+  registers a systemd user service on Linux/RPi; on macOS/Windows it prints
+  the launchd / Task Scheduler recipe instead (or run it in a terminal
+  while needed).
 - **Fail-safe**: if the new version never answers, the updater restores
   the previous image + the database snapshot by itself and reports the
   failure. **Roll back** is also one click (or
   `./updater/holai-updater.sh once` after staging through the API) — it
   returns to the previous version and the pre-update database snapshot;
   changes made since the update are lost (that is the honest trade-off).
+- **Console-driven update** — the updater also stages by itself, no
+  dashboard needed: `./updater/holai-updater.sh update v0.1.1` (or
+  `update latest`) takes the database snapshot, pulls the exact version
+  image and swaps the container with the same fail-safe; `rollback`
+  without arguments returns to the version of the newest snapshot. Works
+  from any console via `bash <(curl -fsSL
+  https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh)
+  update v0.1.1` — for an install outside the default folder add
+  `HOLOAI_DIR=<sources>`. The Windows PowerShell twin
+  (`updater/holai-updater.ps1`) takes the same arguments.
 
 Manual mode (no host updater, or bare-metal installs): the dashboard shows
 the commands instead of the button — `docker compose pull core &&

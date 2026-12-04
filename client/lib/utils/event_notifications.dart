@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Color;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -26,7 +27,10 @@ class EventNotifications {
     try {
       await _plugin.initialize(
         const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          // the launcher icon is full-color — Android draws notification small
+          // icons from the ALPHA channel only, so a colored bitmap shows up as
+          // a black square; ic_notification is the white monochrome glyph
+          android: AndroidInitializationSettings('ic_notification'),
           iOS: DarwinInitializationSettings(),
         ),
       );
@@ -61,6 +65,8 @@ class EventNotifications {
             alarm ? 'holai-alarms' : 'holai-events',
             alarm ? t('channelAlarms') : t('channelEvents'),
             channelDescription: alarm ? t('channelAlarmsDesc') : t('channelEventsDesc'),
+            icon: 'ic_notification',
+            color: const Color(0xFF1E88E5), // accent behind the icon in the shade
             importance: alarm ? Importance.max : Importance.high,
             priority: alarm ? Priority.max : Priority.high,
             playSound: true,

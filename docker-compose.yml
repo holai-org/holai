@@ -24,6 +24,7 @@ services:
     logging: *logging
     ports:
       - "${PORT:-8080}:8080"
+
     environment:
       JWT_SECRET: ${JWT_SECRET:-holai-change-me-in-production}
       # the dashboard update flow: staged requests are executed by the
@@ -71,6 +72,26 @@ services:
       - stt
       - tts
 
+  # updater sidecar — the arm of the dashboard "Software updates" page: it
+  # watches server/data/updates/request.json (inside the shared core-data
+  # volume) and applies staged updates against the HOST docker daemon via
+  # the bind-mounted socket. With this service running, the dashboard
+  # "Update" button is fully one-click (no console needed).
+  updater:
+    build: ./updater
+    restart: unless-stopped
+    logging: *logging
+    command: bash /holai/updater/holai-updater.sh run
+    volumes:
+      - ./:/holai:ro                              # compose files + .env + the updater script
+      - /var/run/docker.sock:/var/run/docker.sock # the HOST daemon (Desktop and Linux)
+      - ./server/data/updates:/holai/server/data/updates  # the same host bind the core mounts at /app/data/updates
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-holai}
+      CORE_CONTAINER: ${COMPOSE_PROJECT_NAME:-holai}-core-1
+      HOLO_HEALTH_URL: http://core:8080           # health over the compose network (localhost would be the sidecar's own)
+    depends_on:
+      - core
   # Speech recognition — Speaches (faster-whisper ASR, OpenAI-compatible:
   # /v1/audio/transcriptions). The model is downloaded into stt-cache by the
   # stt-setup one-shot below (WHISPER_MODEL selects the model; the installer

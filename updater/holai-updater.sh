@@ -17,16 +17,36 @@
 #   ./holai-updater.sh once             process one pending request, exit
 #   ./holai-updater.sh install-service  systemd user service (Linux autostart)
 #   ./holai-updater.sh status           print the current status file
+#   ./holai-updater.sh update <v|latest>  console-driven update (snapshot + swap)
+#   ./holai-updater.sh rollback [<v>]     roll back (default: the newest snapshot)
 #
 # Only docker CLI + bash required. Works for the docker compose deployment;
 # bare-metal installations update with git pull + restart (docs/deployment.md).
+# Piped installs (`bash <(curl …) update`) have no source location — the
+# sources dir comes from HOLOAI_DIR or the default install folder ~/holai.
 set -uo pipefail
 
-HOLAI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# resolve the sources dir: explicit env > the script's own location >
+# the default install folder (covers `bash <(curl …) update` one-liners)
+if [ -n "${HOLOAI_DIR:-}" ]; then
+  HOLAI_DIR="$HOLOAI_DIR"
+else
+  HOLAI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)" || HOLAI_DIR=""
+fi
+if [ -z "$HOLAI_DIR" ] || [ ! -f "$HOLAI_DIR/docker-compose.yml" ]; then
+  HOLAI_DIR="${HOLOAI_DIR:-$HOME/holai}"
+fi
 UPD_DIR="$HOLAI_DIR/server/data/updates"
-CORE_CONTAINER="${CORE_CONTAINER:-homelite-core-1}"
+CORE_CONTAINER="${CORE_CONTAINER:-$(basename "$HOLAI_DIR")-core-1}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
 POLL_SECONDS="${POLL_SECONDS:-10}"
+REPO="${HOLO_REPO:-holai-org/holai}"
+_COMPOSE_CMD=""
+
+# a leaked COMPOSE_* env var (left over from another tool or session) would
+# override the project's own .env and point the swap at the wrong files or
+# project — compose reads the project .env itself, so drop the strays
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 
 mkdir -p "$UPD_DIR"
 
@@ -50,7 +70,11 @@ compose() {
     else echo "› neither 'docker compose' nor 'docker-compose' found — install Compose" >&2; return 1
     fi
   fi
-  $_COMPOSE_CMD --project-directory "$HOLAI_DIR" "$@"
+  # an explicit single-file chain: some tools leave a stale COMPOSE_FILE env
+  # var behind that overrides the project .env and points at the WRONG files;
+  # the core service itself lives in docker-compose.yml only (the gpu/plugin
+  # sidecars never touch it), so the swap stays correct on every setup
+  COMPOSE_FILE="$HOLAI_DIR/docker-compose.yml" $_COMPOSE_CMD --project-directory "$HOLAI_DIR" "$@"
 }
 
 write_status() {
@@ -64,10 +88,13 @@ write_status() {
 }
 
 health_ok() {
+  # HOLO_HEALTH_URL: the compose sidecar reaches the core by service name
+  # (its own localhost is not the host's)
+  local base="${HOLO_HEALTH_URL:-$(base_url)}"
   local waited=0
   while [ "$waited" -lt "$HEALTH_TIMEOUT" ]; do
     local code
-    code=$(curl -s -o /dev/null -w "%{http_code}" "$(base_url)/api/v1/health" 2>/dev/null || echo 000)
+    code=$(curl -s -o /dev/null -w "%{http_code}" "$base/api/v1/health" 2>/dev/null || echo 000)
     case "$code" in 200|401|403) return 0 ;; esac
     sleep 3; waited=$((waited+3))
   done
@@ -126,7 +153,7 @@ process_request() {
   if [ "$action" = "update" ]; then
     write_status ID="$id" STATE=running ACTION=update VERSION="$version" STEP=pull
     if [ -n "$image" ] && ! docker pull "$image"; then
-      write_status ID="$id" STATE=failed ACTION=update VERSION="$version" ERROR="docker pull failed — image not published or network down"
+      write_status ID="$id" STATE=failed ACTION=update VERSION="$version" ERROR="docker pull failed — the image is not published (or not public) yet, or the network is down"
       archive_request "$id"; return 1
     fi
     tag_rollback
@@ -135,7 +162,8 @@ process_request() {
       write_status ID="$id" STATE=failed ACTION=update VERSION="$version" ERROR="container recreate failed"
       archive_request "$id"; return 1
     fi
-    write_status ID="$id" STATE=running ACTION=update VERSION="$version" STEP=health
+    # the container WAS swapped — a later failure leaves something to roll back
+    write_status ID="$id" STATE=running ACTION=update VERSION="$version" STEP=health SWAPPED=1
     if health_ok; then
       write_status ID="$id" STATE=done ACTION=update VERSION="$version" FROM="$from" TO="$version"
       echo "› update to $version done"
@@ -145,7 +173,7 @@ process_request() {
       swap_to "holai-core:rollback"
       restore_db "$backup" || true
       health_ok || true
-      write_status ID="$id" STATE=failed ACTION=update VERSION="$version" ERROR="new version did not become healthy — rolled back to $from"
+      write_status ID="$id" STATE=failed ACTION=update VERSION="$version" SWAPPED=1 ERROR="new version did not become healthy — rolled back to $from"
     fi
     archive_request "$id"
 
@@ -157,7 +185,7 @@ process_request() {
     fi
     write_status ID="$id" STATE=running ACTION=rollback VERSION="$version" STEP=db
     restore_db "$backup" || true
-    write_status ID="$id" STATE=running ACTION=rollback VERSION="$version" STEP=health
+    write_status ID="$id" STATE=running ACTION=rollback VERSION="$version" STEP=health SWAPPED=1
     if health_ok; then
       write_status ID="$id" STATE=done ACTION=rollback VERSION="$version" FROM="$from" TO="$version"
       echo "› rollback to $version done"
@@ -175,6 +203,89 @@ archive_request() {
   [ -f "$UPD_DIR/request.json" ] && mv "$UPD_DIR/request.json" "$UPD_DIR/request.done-$1" 2>/dev/null
 }
 
+# ---------------------------------------------------- console-driven update --
+# `update <version|latest>` / `rollback [<version>]` stage the request THEM-
+# SELVES (snapshot + request.json) and reuse the same swap machinery the
+# dashboard flow goes through.
+
+core_version() {
+  # < /dev/null: exec -T still attaches the caller's stdin — an open pipe
+  # would leave the exec waiting for EOF forever
+  compose exec -T core node -p "require('/app/package.json').version" < /dev/null 2>/dev/null | tr -d '[:space:]'
+}
+
+resolve_version() {
+  local v="$1"
+  case "$v" in
+    ""|latest)
+      # the GitHub "latest" endpoint skips drafts AND prereleases
+      curl -fsSL -H 'user-agent: holai-updater' "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
+        | grep -m1 -oE '"tag_name": *"[^"]+"' | cut -d'"' -f4
+      ;;
+    *) echo "$v" ;;
+  esac
+}
+
+# snapshot THROUGH the running core — the db.js backup API keeps the copy
+# consistent even while the WAL is active (a plain host-side `cp` would not)
+snapshot_via_core() {
+  local backup="$1"
+  compose exec -T core node -e "require('/app/src/core/db').snapshot('/app/data/updates/$backup')" < /dev/null 2>/dev/null
+}
+
+newest_snapshot() {
+  ls -t "$UPD_DIR"/backup-*.db 2>/dev/null | head -n1
+}
+
+console_update() {
+  local v
+  v="$(resolve_version "${1:-latest}")"
+  [ -n "$v" ] || { echo "› could not resolve the version — check the network and the repo ($REPO)"; exit 1; }
+  local cur backup image
+  cur="$(core_version)"; cur="${cur:-unknown}"
+  backup="backup-$v.db"
+  image="ghcr.io/$REPO/core:$v"
+  echo "› snapshotting the database (rollback safety)…"
+  if ! snapshot_via_core "$backup"; then
+    echo "› snapshot failed — aborting, nothing was touched"
+    exit 1
+  fi
+  cat > "$UPD_DIR/request.json" <<EOF
+ID=console-$(date +%s)
+ACTION=update
+VERSION=$v
+IMAGE=$image
+BACKUP=$backup
+FROM=$cur
+REQUESTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+EOF
+  process_request
+}
+
+console_rollback() {
+  local v="$1"
+  if [ -z "$v" ]; then
+    # default: roll back to the version of the newest existing snapshot
+    local snap
+    snap="$(newest_snapshot)"
+    [ -n "$snap" ] || { echo "› no snapshot found — pass the version explicitly: rollback v0.1.0"; exit 1; }
+    v="$(basename "$snap")"; v="${v#backup-}"; v="${v%.db}"
+  fi
+  local cur backup
+  cur="$(core_version)"; cur="${cur:-unknown}"
+  backup="backup-$v.db"
+  cat > "$UPD_DIR/request.json" <<EOF
+ID=console-$(date +%s)
+ACTION=rollback
+VERSION=$v
+IMAGE=ghcr.io/$REPO/core:$v
+BACKUP=$backup
+FROM=$cur
+REQUESTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+EOF
+  process_request
+}
+
 case "${1:-run}" in
   run)
     echo "holai updater watching $UPD_DIR (every ${POLL_SECONDS}s)"
@@ -188,6 +299,12 @@ case "${1:-run}" in
     ;;
   status)
     cat "$UPD_DIR/status.env" 2>/dev/null || echo "no status yet"
+    ;;
+  update)
+    console_update "${2:-latest}"
+    ;;
+  rollback)
+    console_rollback "${2:-}"
     ;;
   install-service)
     # systemd (Linux/RPi) gets a real user service; everything else gets an
@@ -233,7 +350,7 @@ EOF
     fi
     ;;
   *)
-    echo "Usage: ./holai-updater.sh [run|once|status|install-service]"
+    echo "Usage: ./holai-updater.sh [run|once|status|install-service|update <v|latest>|rollback [<v>]]"
     exit 64
     ;;
 esac

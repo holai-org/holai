@@ -64,7 +64,15 @@ class UpdateService {
       repo: s.repo,
       lastCheck: s.lastCheck,
       latest: s.lastResult?.version || null,
-      updateAvailable: Boolean(s.lastResult && compareSemver(plain(s.lastResult.version), plain(CURRENT)) > 0),
+      imageAvailable: s.imageAvailable === true,
+      // offer the update ONLY when the container image for that exact
+      // version exists and is pullable — a release without an image is a
+      // dead end (nothing to pull), however new it is
+      updateAvailable: Boolean(
+        s.lastResult &&
+        s.imageAvailable === true &&
+        compareSemver(plain(s.lastResult.version), plain(CURRENT)) > 0
+      ),
       major: Boolean(s.lastResult && this._isMajor(plain(CURRENT), plain(s.lastResult.version))),
       release: s.lastResult,
       history: s.history || [],
@@ -125,6 +133,7 @@ class UpdateService {
       // the feed has no matching release — honest "nothing"
       this.store.data.lastCheck = new Date().toISOString();
       this.store.data.lastResult = null;
+      this.store.data.imageAvailable = null;
       this.store.persist();
       return this.status();
     }
@@ -137,6 +146,12 @@ class UpdateService {
       url: rel.html_url || `https://github.com/${this.store.data.repo}/releases`,
       notes: String(rel.body || '').slice(0, 4000),
     };
+    // a release alone is NOT enough — the container image for that exact
+    // version must exist AND be pullable (releases tagged before the image
+    // workflow existed have no image at all; a private one can't be pulled).
+    // Anonymous registry check, cached alongside the releases feed.
+    const imageOk = await this.imageAvailable(version);
+    this.store.data.imageAvailable = imageOk;
     const wasAvailable = this.status().updateAvailable;
     this.store.data.lastCheck = new Date().toISOString();
     this.store.data.lastResult = result;
@@ -146,6 +161,35 @@ class UpdateService {
       this.publish('update.available', { version, channel: this.store.data.channel, url: result.url });
     }
     return this.status();
+  }
+
+  /** does the ghcr image for `version` exist and is it pullable anonymously?
+   *  cached for the releases TTL — a registry round-trip per check is fine. */
+  async imageAvailable(version) {
+    if (this._imageCheck && this._imageCheck.version === version && Date.now() - this._imageCheck.at < RELEASES_TTL) {
+      return this._imageCheck.ok;
+    }
+    let ok = false;
+    try {
+      const repo = this.store.data.repo;
+      // anonymous pull token, then the manifest — 200 = exists AND public
+      const tok = await fetch(`https://ghcr.io/token?scope=repository:${repo}/core:pull&service=ghcr.io`, {
+        headers: { 'user-agent': 'holai-core' },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (tok.ok) {
+        const { token } = await tok.json();
+        const m = await fetch(`https://ghcr.io/v2/${repo}/core/manifests/${encodeURIComponent(version)}`, {
+          headers: { 'user-agent': 'holai-core', authorization: `Bearer ${token}`, accept: 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' },
+          signal: AbortSignal.timeout(10000),
+        });
+        ok = m.status === 200;
+      }
+    } catch {
+      ok = false; // registry unreachable — treat as unavailable (the updater would fail too)
+    }
+    this._imageCheck = { at: Date.now(), version, ok };
+    return ok;
   }
 
   /** one release by exact tag (any channel — explicit versions win) */

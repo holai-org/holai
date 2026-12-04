@@ -609,9 +609,15 @@ function Invoke-Setup {
     } else {
       $text = $text.TrimEnd() + "`nPORT=$HoloPort`nJWT_SECRET=$jwt`nPIPER_VOICES=$PiperVoices`nWHISPER_MODEL=$WhisperModel`n"
     }
+    # pin the compose project name: the updater sidecar must target THIS
+    # project (its own --project-directory would resolve a different name)
+    $projName = Split-Path -Leaf (Get-Location).Path
+    if ($text -match '(?m)^COMPOSE_PROJECT_NAME=') { $text = [regex]::Replace($text, '(?m)^COMPOSE_PROJECT_NAME=.*$', "COMPOSE_PROJECT_NAME=$projName") }
+    else { $text = $text.TrimEnd() + "`nCOMPOSE_PROJECT_NAME=$projName`n" }
     Set-Content -Path $envPath -Value $text -NoNewline
   } else {
-    "PORT=$HoloPort`nJWT_SECRET=$jwt`nPIPER_VOICES=$PiperVoices`nWHISPER_MODEL=$WhisperModel" | Set-Content -Path $envPath -Encoding ascii
+    $projName = Split-Path -Leaf (Get-Location).Path
+    "PORT=$HoloPort`nJWT_SECRET=$jwt`nPIPER_VOICES=$PiperVoices`nWHISPER_MODEL=$WhisperModel`nCOMPOSE_PROJECT_NAME=$projName" | Set-Content -Path $envPath -Encoding ascii
   }
   Say '.env written.'
 

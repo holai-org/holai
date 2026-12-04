@@ -21,6 +21,28 @@
   let page = $state(0);
   let hasMore = $state(false);
   let loading = $state(false);
+  // audit ring retention (days) — admin-editable, persisted on the core
+  let retentionDays = $state(30);
+  let savingRetention = $state(false);
+
+  onMount(async () => {
+    apply(0);
+    try {
+      retentionDays = (await api.get('/audit/retention')).days ?? 30;
+    } catch { /* older core without the endpoint — keep the default display */ }
+  });
+
+  async function saveRetention() {
+    savingRetention = true;
+    try {
+      retentionDays = (await api.put('/audit/retention', { days: retentionDays })).days;
+      toast({ title: `Retention set to ${retentionDays} days — older entries pruned.` });
+    } catch (err: any) {
+      toast({ title: 'Failed to set retention', description: err.message, variant: 'destructive' });
+    } finally {
+      savingRetention = false;
+    }
+  }
 
   function buildParams(limit: number, offset: number) {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
@@ -51,9 +73,6 @@
     }
   }
 
-  // the log loads on entry too — the empty state must not be
-  // the first thing a fresh visitor sees
-  onMount(() => apply(0));
 
   async function fetchAll() {
     const all: any[] = [];
@@ -119,6 +138,15 @@
       <Input type="datetime-local" bind:value={filterTo} class="max-w-52" />
     </label>
     <Button onclick={() => apply(0)} disabled={loading}>{loading ? 'Loading…' : 'Apply'}</Button>
+    <label class="flex flex-col gap-1 text-xs text-muted-foreground">
+      Keep entries (days)
+      <span class="flex items-center gap-1">
+        <Input type="number" min="1" max="365" bind:value={retentionDays} class="max-w-20" />
+        <Button variant="outline" size="sm" onclick={saveRetention} disabled={savingRetention}>
+          {savingRetention ? 'Saving…' : 'Save'}
+        </Button>
+      </span>
+    </label>
     <Button variant="outline" size="sm" class="ml-auto" onclick={exportCsv} disabled={loading}>Export CSV</Button>
   </div>
 

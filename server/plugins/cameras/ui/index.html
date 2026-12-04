@@ -306,6 +306,23 @@
     } catch (e) { fail(e); }
   }
 
+  // keep the per-camera connection state honest without re-rendering the
+  // whole page — refresh() runs once on load and after user actions only
+  setInterval(async () => {
+    try {
+      const st = await api('GET', '/status');
+      let changed = false;
+      for (const wc of st.worker?.cameras || []) {
+        const prev = workerCams[wc.id];
+        if (!prev || prev.connected !== wc.connected) {
+          workerCams[wc.id] = wc;
+          changed = true;
+        }
+      }
+      if (changed) drawCameras();
+    } catch { /* transient — the next tick retries */ }
+  }, 15000);
+
   async function refresh() {
     try {
       const st = await api('GET', '/status');

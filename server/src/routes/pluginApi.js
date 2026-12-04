@@ -61,17 +61,21 @@ module.exports = function pluginApiRoutes({ pluginManager }) {
       if (!res.headersSent) res.status(err.status || 500).json({ error: err.message });
     } finally {
       const failed = res.statusCode >= 500;
-      pluginManager.audit.append({
-        userId: req.user.id,
-        username: req.user.username,
-        role: req.user.role,
-        tool: `${plugin} (plugin route)`,
-        args: { method: req.method, path: req.path },
-        success: res.statusCode < 500,
-        durationMs: Date.now() - started,
-        result: body && !failed ? body : undefined,
-        error: failed ? body?.error : undefined,
-      });
+      // GETs are state polls the dashboards fire every few seconds — without
+      // this skip the audit once grew past 200 MB of identical device dumps
+      if (req.method !== 'GET' || failed) {
+        pluginManager.audit.append({
+          userId: req.user.id,
+          username: req.user.username,
+          role: req.user.role,
+          tool: `${plugin} (plugin route)`,
+          args: { method: req.method, path: req.path },
+          success: res.statusCode < 500,
+          durationMs: Date.now() - started,
+          result: body && !failed ? body : undefined,
+          error: failed ? body?.error : undefined,
+        });
+      }
     }
     if (!res.headersSent) res.status(404).json({ error: 'route produced no response' });
   }

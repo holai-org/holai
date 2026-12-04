@@ -13,8 +13,10 @@ env:
   FLUTTER_VERSION: "3.47.9"
 
 # the release step attaches the APK to the GitHub release (public download)
+# and announces it in Discussions
 permissions:
   contents: write
+  discussions: write
 
 jobs:
   analyze-and-test:
@@ -123,6 +125,31 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --title "holai client $TAG" --generate-notes
           gh release upload "$TAG" holai-client.apk holai-client.aab --clobber
+          # announce the release in Discussions (an "Announcements" category
+          # post with the release notes) — best effort, never fails the build
+          IDS=$(gh api graphql -f query='
+            query($owner:String!,$name:String!){
+              repository(owner:$owner,name:$name){
+                id
+                discussionCategories(first:10){ nodes{ id name } }
+              }
+            }' -f owner="${GITHUB_REPOSITORY_OWNER}" \
+              -f name="${GITHUB_REPOSITORY#*/}" \
+              --jq '.data.repository.id + " " + (.data.repository.discussionCategories.nodes[] | select(.name == "Announcements") | .id)' \
+          ) || true
+          if [ -n "$IDS" ]; then
+            RID="${IDS%% *}"; CID="${IDS##* }"
+            NOTES=$(gh release view "$TAG" --json url,body -q '"Release: " + .url + "\n\n" + .body')
+            gh api graphql -f query='
+              mutation($rid:ID!,$cid:ID!,$title:String!,$body:String!){
+                createDiscussion(input:{repositoryId:$rid,categoryId:$cid,title:$title,body:$body}){
+                  discussion{ url }
+                }
+              }' -f rid="$RID" -f cid="$CID" \
+              -f title="holai client $TAG — released" \
+              -f body="$NOTES" \
+              --jq '.data.createDiscussion.discussion.url' || true
+          fi
 
   build-ios:
     name: Build iOS (.ipa)

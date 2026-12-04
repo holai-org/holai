@@ -119,7 +119,6 @@ class _SetupScreenState extends State<SetupScreen> {
             child: Text(t('cancel')),
           ),
         ],
-        actionsAxis: Axis.horizontal,
       ),
     );
   }

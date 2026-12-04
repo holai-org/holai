@@ -20,9 +20,26 @@
   import Button from './lib/ui/button.svelte';
   import { cn } from './lib/utils';
   import { t, lang, LANGS } from './lib/i18n';
-  import { theme, toggleTheme } from './lib/stores';
+  import { theme, toggleTheme, toast } from './lib/stores';
+  import { api } from './lib/api';
+  import { updState, setUpdState } from './lib/updates-state.svelte';
 
   boot();
+
+  // the sidebar dot + the on-load toast for a new release (admin only —
+  // the updates screen is admin-gated); fires once the auth store is ready
+  $effect(() => {
+    if (!$isAdmin || !$auth) return;
+    api
+      .get('/updates')
+      .then((st) => {
+        setUpdState(Boolean(st.updateAvailable), st.latest ?? st.release?.version ?? null);
+        if (updState.available && !updState.dismissed) {
+          toast({ title: $t('upd.badgeTitle'), description: $t('upd.badgeBody', { v: updState.latest ?? '' }) });
+        }
+      })
+      .catch(() => { /* non-admin or offline — no badge */ });
+  });
 
   const NAV = [
     { id: 'overview', key: 'nav.overview' },
@@ -88,6 +105,10 @@
             onclick={() => (window.location.hash = `#/${n.id}`)}
           >
             {$t(n.key)}
+            {#if n.id === 'updates' && updState.available && !updState.dismissed}
+              <!-- a new release is waiting in Software updates -->
+              <span class="ml-2 inline-block h-2 w-2 shrink-0 rounded-full bg-green-500 align-middle"></span>
+            {/if}
           </button>
         {/each}
         {#if $uiPlugins.filter((p) => !p.adminOnly || $isAdmin).length}

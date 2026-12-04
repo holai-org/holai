@@ -78,7 +78,12 @@ class _OfflineScreenState extends State<OfflineScreen> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          t('checkingService'),
+                          // live: WHAT the sweep is probing right now —
+                          // "LAN 192.168…" → "hub hub.example.com" → houses
+                          widget.controller.sweepTarget.isEmpty
+                              ? t('checkingService')
+                              : t('checkingTarget',
+                                  {'target': widget.controller.sweepTarget}),
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                       ],
