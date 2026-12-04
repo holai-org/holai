@@ -1099,14 +1099,22 @@ class AppController extends ChangeNotifier {
       // reuse the saved token for this house (end-to-end authorization)
       if ((profile.token ?? '').isNotEmpty) {
         api!.token = profile.token;
-        try {
-          user = await api!.me();
-        } catch (e) {
-          // only a real auth rejection kills the token — a transport failure
-          // (hub flaking mid-handshake) must not wipe a working session
-          if (_isAuthReject(e)) {
-            api!.token = null;
-            profile.token = null;
+        // the tunnel often flakes right after the handshake — retry the
+        // identity check a few times before giving up: a transient failure
+        // here dumped the user to the LOGIN screen although the token was
+        // perfectly fine (a manual switch landed on login, not home)
+        for (var attempt = 0; attempt < 3 && user == null; attempt++) {
+          try {
+            user = await api!.me();
+          } catch (e) {
+            // only a real auth rejection kills the token — a transport
+            // failure must not wipe a working session
+            if (_isAuthReject(e)) {
+              api!.token = null;
+              profile.token = null;
+              break;
+            }
+            if (attempt < 2) await Future.delayed(const Duration(milliseconds: 1500));
           }
         }
       }
@@ -1796,16 +1804,26 @@ class AppController extends ChangeNotifier {
 
   /// Interface language (docs/client.md): null = system default.
   Future<void> setUiLanguage(String? code) async {
+    // the quick-command texts come from the language table at first run and
+    // persist (user edits must survive) — an UNEDITED set follows a later
+    // language switch instead of freezing in the launch language
+    final oldDefaults = List.of(_defaultQuickTexts);
     if (code == null) {
       uiLang = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
     } else {
       uiLang = code;
+    }
+    if (listEquals(quickTexts, oldDefaults)) {
+      quickTexts = List.of(_defaultQuickTexts);
     }
     final prefs = await SharedPreferences.getInstance();
     if (code == null) {
       await prefs.remove(_kUiLang);
     } else {
       await prefs.setString(_kUiLang, code);
+    }
+    if (listEquals(quickTexts, List.of(_defaultQuickTexts))) {
+      await prefs.setStringList(_kQuick, quickTexts);
     }
     notifyListeners();
   }

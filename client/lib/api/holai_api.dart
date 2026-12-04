@@ -162,12 +162,18 @@ class TunnelTransport {
 
   /// Serialized HTTP request frame → the home core → hRes envelope. Encrypted
   /// end-to-end when `ek` came from the QR.
+  ///
+  /// One SILENT resend: a tunnel flap (hub restarted, network blip, a
+  /// handshake that completes before the home session attaches) kills the
+  /// in-flight frame — reconnect and try once more before surfacing an
+  /// error, the user must never see "tunnel closed" for a transient gap.
   Future<http.Response> send(
     String method,
     String path, {
     Map<String, String> headers = const {},
     Object? body,
     Duration timeout = const Duration(seconds: 90),
+    bool retried = false,
   }) async {
     if (_socket == null || !connected) await connect();
     final id = ++_seq;
@@ -183,14 +189,22 @@ class TunnelTransport {
     _socket!.sink.add(jsonEncode(frame));
     final completer = Completer<Map<String, dynamic>>();
     _pending[id] = completer;
-    final res = await completer.future.timeout(timeout);
-    return http.Response.bytes(
-      base64Decode((res['body'] ?? '') as String),
-      (res['status'] ?? 502) as int,
-      headers: {
-        for (final e in ((res['headers'] ?? {}) as Map).entries) '${e.key}': '${e.value}',
-      },
-    );
+    try {
+      final res = await completer.future.timeout(timeout);
+      return http.Response.bytes(
+        base64Decode((res['body'] ?? '') as String),
+        (res['status'] ?? 502) as int,
+        headers: {
+          for (final e in ((res['headers'] ?? {}) as Map).entries) '${e.key}': '${e.value}',
+        },
+      );
+    } catch (e) {
+      _pending.remove(id);
+      if (retried) rethrow;
+      connected = false;
+      await connect(); // fresh socket — the old one is dead or half-open
+      return send(method, path, headers: headers, body: body, timeout: timeout, retried: true);
+    }
   }
 
   Uint8List _encodeBody(Object body) {

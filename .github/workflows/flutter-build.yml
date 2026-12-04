@@ -154,8 +154,12 @@ jobs:
   build-ios:
     name: Build iOS (.ipa)
     needs: analyze-and-test
-    # builds are gated: release tag (v*) or a manual run only
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # builds are gated: release tag (v*) or a manual run only — AND the iOS
+    # scaffolding must be committed (a Podfile-less ios/ cannot build; the
+    # job then shows "skipped" instead of failing the release train)
+    if: >
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
+      hashFiles('client/ios/Podfile') != ''
     runs-on: macos-latest
     defaults:
       run:
@@ -177,6 +181,7 @@ jobs:
           cd ios && pod install && cd ..
 
       - name: Import signing certificate & provisioning profile
+        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
         env:
           CERT_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
@@ -201,6 +206,7 @@ jobs:
           cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
 
       - name: Create ExportOptions.plist
+        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_EXPORT_OPTIONS_PLIST != '' }}
         env:
           EXPORT_OPTIONS: ${{ secrets.IOS_EXPORT_OPTIONS_PLIST }}
         run: |
@@ -208,8 +214,16 @@ jobs:
           $EXPORT_OPTIONS
           EOF
 
+      # signed export when the Apple secrets are in place; otherwise an
+      # unsigned build still validates that the iOS target compiles on CI
       - name: Build iOS IPA
-        run: flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+        run: |
+          if [ -f ios/ExportOptions.plist ]; then
+            flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+          else
+            echo "::notice::No Apple signing secrets — building UNSIGNED (--no-codesign); no .ipa will be exported."
+            flutter build ios --release --no-codesign
+          fi
 
       - name: Clean up keychain & profiles
         if: always()
@@ -218,6 +232,7 @@ jobs:
           rm -rf ~/Library/MobileDevice/Provisioning\ Profiles/*
 
       - name: Upload iOS IPA artifact
+        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: ios-release-ipa

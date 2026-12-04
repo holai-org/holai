@@ -109,8 +109,11 @@ class UpdateService {
   }
 
   /** releases of the configured repo, newest first (GitHub order) */
-  async releases() {
-    if (this._releases && Date.now() - this._releases.at < RELEASES_TTL) return this._releases.list;
+  async releases({ force = false } = {}) {
+    // the dashboard's "Check for updates" button (force) must BYPASS the
+    // caches — a fresh package visibility or a just-published release has
+    // to be visible on the very next click
+    if (!force && this._releases && Date.now() - this._releases.at < RELEASES_TTL) return this._releases.list;
     const base = process.env.HOLO_GH_API || 'https://api.github.com';
     const url = `${base}/repos/${this.store.data.repo}/releases?per_page=30`;
     const res = await fetch(url, {
@@ -126,7 +129,7 @@ class UpdateService {
 
   /** the newest release of the configured channel */
   async check({ force = false } = {}) {
-    const list = await this.releases();
+    const list = await this.releases({ force });
     const stable = this.store.data.channel === 'stable';
     const rel = list.find((r) => r && !r.draft && (stable ? !r.prerelease : true));
     if (!rel) {
@@ -150,7 +153,7 @@ class UpdateService {
     // version must exist AND be pullable (releases tagged before the image
     // workflow existed have no image at all; a private one can't be pulled).
     // Anonymous registry check, cached alongside the releases feed.
-    const imageOk = await this.imageAvailable(version);
+    const imageOk = await this.imageAvailable(version, { force });
     this.store.data.imageAvailable = imageOk;
     const wasAvailable = this.status().updateAvailable;
     this.store.data.lastCheck = new Date().toISOString();
@@ -165,8 +168,8 @@ class UpdateService {
 
   /** does the ghcr image for `version` exist and is it pullable anonymously?
    *  cached for the releases TTL — a registry round-trip per check is fine. */
-  async imageAvailable(version) {
-    if (this._imageCheck && this._imageCheck.version === version && Date.now() - this._imageCheck.at < RELEASES_TTL) {
+  async imageAvailable(version, { force = false } = {}) {
+    if (!force && this._imageCheck && this._imageCheck.version === version && Date.now() - this._imageCheck.at < RELEASES_TTL) {
       return this._imageCheck.ok;
     }
     let ok = false;
