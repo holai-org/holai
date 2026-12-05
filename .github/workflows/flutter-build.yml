@@ -130,8 +130,8 @@ jobs:
           gh release upload "$TAG" holai-client.apk holai-client.aab --clobber
           # announce the release in Discussions (an "Announcements" category
           # post with the release notes) — best effort, never fails the build
-          # shellcheck disable=SC2016 — the GraphQL placeholders ($owner…) must
-          # reach the API unexpanded
+          # the GraphQL placeholders ($owner…) must reach the API unexpanded
+          # shellcheck disable=SC2016
           IDS=$(gh api graphql -f query='
             query($owner:String!,$name:String!){
               repository(owner:$owner,name:$name){
