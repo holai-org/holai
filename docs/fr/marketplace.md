@@ -76,6 +76,12 @@ comme d'habitude. Politique semver : les mises à jour `PATCH`/`MINOR` sont
 proposées en un clic ; les `MAJOR` portent un badge et exigent une
 confirmation explicite.
 
+**Plugins fournis** (embarqués dans l'image du noyau) n'ont pas de paquet
+npm : ils n'apparaissent jamais dans la liste des mises à jour et se
+mettent à jour avec le noyau — l'écran Plugins les marque comme fournis,
+et « Revenir en arrière » n'apparaît que lorsqu'une version précédente est
+réellement stockée.
+
 ## Vérification des plugins et confiance
 
 npm est ouvert — n'importe qui peut publier un paquet `holai-plugin-*`. La

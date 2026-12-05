@@ -68,6 +68,11 @@ zawsze. Polityka semver: aktualizacje `PATCH`/`MINOR` są oferowane jako
 jedno kliknięcie; `MAJOR` dostają odznakę i wymagają wyraźnego
 potwierdzenia.
 
+**Pluginy wbudowane** (dostarczane wewnątrz obrazu rdzenia) nie mają
+pakietu npm: nigdy nie pojawiają się na liście aktualizacji i aktualizują
+razem z rdzeniem — ekran Plugins oznacza je jako wbudowane, a „Wycofaj”
+pojawia się tylko gdy poprzednia wersja jest faktycznie zapisana.
+
 ## Weryfikacja pluginów i zaufanie
 
 npm jest otwarty — każdy może opublikować pakiet `holai-plugin-*`. Dom musi

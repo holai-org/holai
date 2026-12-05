@@ -13,7 +13,9 @@ module.exports = function updateRoutes({ updates }) {
 
   router.get('/', (req, res) => ok(res, updates.status()));
 
-  router.post('/check', wrap(async (req, res) => ok(res, await updates.check({ force: true }))));
+  // the dashboard's button forces past the caches; a page-load silent
+  // refresh passes ?force=0 and reuses the 10-minute releases cache
+  router.post('/check', wrap(async (req, res) => ok(res, await updates.check({ force: req.query.force !== '0' }))));
 
   router.put('/channel', requireScope('settings:updates'), wrap(async (req, res) => {
     try {

@@ -73,6 +73,12 @@ scopes) corre como siempre. Política semver: `PATCH`/`MINOR` se ofrecen con
 un clic; `MAJOR` se marcan con una insignia y requieren confirmación
 explícita.
 
+**Plugins incluidos** (empaquetados dentro de la imagen del core) no
+tienen paquete npm: nunca aparecen en la lista de actualizaciones y se
+actualizan junto con el core — la pantalla de Plugins los marca como
+incluidos, y Revertir solo aparece cuando hay una versión anterior
+realmente almacenada.
+
 ## Verificación de plugins y confianza
 
 npm es abierto — cualquiera puede publicar un paquete `holai-plugin-*`. La

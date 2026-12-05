@@ -60,8 +60,18 @@
   onMount(() => {
     refresh();
     loadReleases(0);
+    silentCheck();
   });
   onDestroy(() => clearInterval(pollTimer));
+
+  // the page may sit between feed checks — a cached-feed check freshens
+  // latest/lastCheck so the version chips don't contradict the feed
+  async function silentCheck() {
+    try {
+      const res = await api.post('/updates/check?force=0');
+      if (res) st = res;
+    } catch { /* offline — keep the loaded state */ }
+  }
 
   async function refresh() {
     try {
@@ -285,6 +295,11 @@
           {:else if done}
             <span class="font-medium text-green-600 dark:text-green-400">{$t('upd.done')}</span>
             <span class="text-muted-foreground"> — {action} {st.status?.VERSION ?? ''}</span>
+            {#if st.status?.VERSION && st.status?.VERSION.replace(/^v/, '') !== st.current}
+              <!-- the running core moved on since (e.g. a local build) — say so,
+                   the green "Done" alone reads like the installed version -->
+              <span class="text-muted-foreground"> · {$t('upd.nowRunning', { v: st.current })}</span>
+            {/if}
           {:else if failed}
             <span class="font-medium text-destructive">{$t('upd.failed')}</span>
             <span class="text-muted-foreground"> — {st.status?.ERROR ?? ''}</span>
@@ -346,12 +361,12 @@
             <div class="flex items-center gap-2 text-xs">
               <span class="w-40 shrink-0 text-muted-foreground">{rel.publishedAt ? new Date(rel.publishedAt).toLocaleString() : ''}</span>
               <span class="font-mono">{rel.version}</span>
-              {#if rel.version === st.latest}
-                <Badge variant="secondary">{$t('upd.chipOffer')}</Badge>
+              {#if rel.version === st.current}
+                <Badge variant="secondary">{$t('upd.chipInstalled')}</Badge>
               {:else if newerThanInstalled(rel.version)}
-                <Badge variant="outline">{$t('upd.chipNewer')}</Badge>
+                <Badge variant="secondary">{$t('upd.chipNewer')}</Badge>
               {:else}
-                <Badge variant="outline">{$t('upd.chipInstalled')}</Badge>
+                <Badge variant="outline">{$t('upd.chipOlder')}</Badge>
               {/if}
               {#if rel.url}
                 <a class="text-muted-foreground underline" href={rel.url} target="_blank" rel="noreferrer">{$t('upd.openRelease')}</a>

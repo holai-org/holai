@@ -67,6 +67,11 @@ its scope-approval dialog) runs as usual. Semver policy: `PATCH`/`MINOR`
 updates are offered as one-click; `MAJOR` updates are badged and require
 explicit confirmation.
 
+**Bundled plugins** (shipped inside the core image) have no npm package:
+they never appear in the update list and update together with the core —
+the Plugins screen marks them as bundled, and Roll back appears only when
+a previous version is actually stored.
+
 ## Plugin verification & trust
 
 npm is open — anyone can publish a `holai-plugin-*` package. The home must

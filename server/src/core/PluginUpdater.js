@@ -356,6 +356,29 @@ class PluginUpdater {
 
   // ---------- staged swap with rollback ----------
 
+  /** npm-managed = an npm package is associated with the plugin (the lock).
+   *  Bundled core plugins and pure local/user plugins have no npm package:
+   *  they update with the core (or by hand), never through the marketplace. */
+  npmManaged(name) {
+    return Boolean(this.lockEntry(name)?.npmName);
+  }
+
+  /** stored previous versions (update backups) — Roll back needs one */
+  storedVersions(name) {
+    const dir = path.join(config.versionsDir, name);
+    if (!fs.existsSync(dir)) return [];
+    try {
+      return fs
+        .readdirSync(dir)
+        .filter((d) => fs.statSync(path.join(dir, d)).isDirectory())
+        .filter((d) => !d.startsWith('pre-rollback-') && !d.startsWith('uninstalled-'))
+        .sort()
+        .reverse();
+    } catch {
+      return [];
+    }
+  }
+
   async migrateAndSwap(name, staging) {
     const activeDir = this.pluginManager.pluginPath(name);
     const activeStateFile = path.join(activeDir, '.plugin-state.json');
@@ -410,15 +433,9 @@ class PluginUpdater {
   }
 
   async rollback(name) {
-    const versionsDir = path.join(config.versionsDir, name);
-    if (!fs.existsSync(versionsDir)) throw new HttpError(404, `no stored versions for "${name}"`);
-    const candidates = fs
-      .readdirSync(versionsDir)
-      .filter((d) => fs.statSync(path.join(versionsDir, d)).isDirectory())
-      .filter((d) => !d.startsWith('pre-rollback-') && !d.startsWith('uninstalled-'))
-      .sort()
-      .reverse();
+    const candidates = this.storedVersions(name);
     if (!candidates.length) throw new HttpError(404, `no stored versions for "${name}"`);
+    const versionsDir = path.join(config.versionsDir, name);
 
     const activeDir = this.pluginManager.pluginPath(name);
     if (!fs.existsSync(activeDir)) throw new HttpError(409, `plugin folder "${name}" is missing`);

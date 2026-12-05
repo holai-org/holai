@@ -93,14 +93,19 @@ class UpdateService {
     const st = this.readStatus();
     if (st) out.status = st;
     // reconcile history: the updater finishes a staged request while the core
-    // is being replaced — the entry left behind still says "staged" until the
-    // status file reports the outcome (the "Roll back" button keys on it)
+    // is being replaced — the entries left behind still say "staged" until
+    // the status file reports the outcome (the "Roll back" button keys on
+    // it). Matching by target version also settles twin stagings of the
+    // same release (e.g. a second click while the first was in flight).
     if (st && (st.STATE === 'done' || st.STATE === 'failed')) {
-      const h = (this.store.data.history || []).find((x) => x.id === st.ID);
-      if (h && h.state !== st.STATE) {
-        h.state = st.STATE;
-        this.store.persist();
+      let touched = false;
+      for (const h of this.store.data.history || []) {
+        if (h.state !== st.STATE && h.action === st.ACTION && String(h.to) === String(st.VERSION)) {
+          h.state = st.STATE;
+          touched = true;
+        }
       }
+      if (touched) this.store.persist();
     }
     return out;
   }

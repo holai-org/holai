@@ -70,6 +70,12 @@ Dialog) läuft wie immer. Semver-Policy: `PATCH`/`MINOR`-Updates werden als
 Ein-Klick angeboten; `MAJOR`-Updates bekommen eine Markierung und verlangen
 eine explizite Bestätigung.
 
+**Mitgelieferte Plugins** (im Core-Image enthalten) haben kein
+npm-Paket: sie erscheinen nie in der Update-Liste und aktualisieren
+zusammen mit dem Core — der Plugins-Screen markiert sie als mitgeliefert,
+und „Zurückrollen“ erscheint nur, wenn eine vorherige Version wirklich
+gespeichert wurde.
+
 ## Plugin-Verifizierung & Vertrauen
 
 npm ist offen — jeder kann ein `holai-plugin-*`-Paket veröffentlichen. Das

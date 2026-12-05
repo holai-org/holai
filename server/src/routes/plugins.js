@@ -8,7 +8,14 @@ module.exports = function pluginRoutes({ pluginManager, updater }) {
   router.use(authenticate);
 
   router.get('/', (req, res) =>
-    res.json(pluginManager.listInstalled().map((p) => ({ ...p, trust: updater.lockEntry(p.name)?.trust ?? null })))
+    res.json(pluginManager.listInstalled().map((p) => ({
+      ...p,
+      trust: updater.lockEntry(p.name)?.trust ?? null,
+      // bundled core plugins / pure local plugins have no npm package —
+      // they update with the core, the UI must not offer marketplace updates
+      npmManaged: updater.npmManaged(p.name),
+      hasVersions: updater.storedVersions(p.name).length > 0,
+    })))
   );
 
   router.get('/updates', wrap(async (req, res) => res.json(await updater.checkUpdates())));

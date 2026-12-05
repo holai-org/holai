@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '../api';
+  import { t } from '../i18n';
   import { toast, go, refreshUiPlugins } from '../stores';
   import { applyPluginUpdate } from '../pluginOps';
   import Badge from '../ui/badge.svelte';
@@ -133,7 +134,11 @@
             </td>
             <td class="px-2 py-2">{p.version ?? '—'}</td>
             <td class="px-2 py-2">
-              {#if updates[p.name]?.updateAvailable}
+              {#if !p.npmManaged}
+                <!-- bundled core plugin / pure local plugin: no npm package,
+                     it updates with the core (or by hand) -->
+                <Badge variant="outline">{$t('mk.bundled')}</Badge>
+              {:else if updates[p.name]?.updateAvailable}
                 {#if updates[p.name].major}
                   <Badge variant="destructive">major → {updates[p.name].latest}</Badge>
                 {:else}
@@ -171,22 +176,26 @@
                 >
                   {p.enabled ? 'Disable' : 'Enable'}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy === `${p.name}:update`}
-                  onclick={() => runUpdate(p.name, updates[p.name]?.major)}
-                >
-                  Update
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy === `${p.name}:rollback`}
-                  onclick={() => runRollback(p.name)}
-                >
-                  Rollback
-                </Button>
+                {#if updates[p.name]?.updateAvailable}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === `${p.name}:update`}
+                    onclick={() => runUpdate(p.name, updates[p.name]?.major)}
+                  >
+                    Update
+                  </Button>
+                {/if}
+                {#if p.hasVersions}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === `${p.name}:rollback`}
+                    onclick={() => runRollback(p.name)}
+                  >
+                    Rollback
+                  </Button>
+                {/if}
               </div>
             </td>
           </tr>

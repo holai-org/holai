@@ -73,6 +73,12 @@ zoals altijd. Semver-beleid: `PATCH`/`MINOR`-updates worden als één klik
 aangeboden; `MAJOR`-updates krijgen een badge en vereisen een expliciete
 bevestiging.
 
+**Bijgeleverde plugins** (verpakt in de core-image) hebben geen
+npm-pakket: ze verschijnen nooit in de updatelijst en worden samen met de
+core bijgewerkt — het Plugins-scherm markeert ze als bijgeleverd, en
+„Terugrollen” verschijnt alleen als er echt een vorige versie is
+opgeslagen.
+
 ## Plugin-verificatie & vertrouwen
 
 npm is open — iedereen kan een `holai-plugin-*`-package publiceren. Het
