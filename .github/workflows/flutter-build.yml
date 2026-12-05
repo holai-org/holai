@@ -119,6 +119,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the gh/jq programs below are single-quoted ON PURPOSE — no shell
+          # expansion may touch them (shellcheck SC2016 is intentional here)
+          # shellcheck disable=SC2016
           TAG="${{ github.ref_name }}"
           cp build/app/outputs/flutter-apk/app-release.apk holai-client.apk
           cp build/app/outputs/bundle/release/app-release.aab holai-client.aab
