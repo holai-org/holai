@@ -51,6 +51,7 @@ const gh = http.createServer((req, res) => {
     audit: { append() {} },
     publish() {},
   });
+  svc.imageAvailable = async () => true; // live ghcr round-trip — pinned for the suite
 
   const fresh = () => { // reset stored state between sections
     svc.store.data.channel = 'stable';
@@ -101,7 +102,7 @@ const gh = http.createServer((req, res) => {
   fresh();
   let r;
   try { await svc.apply(); } catch (e) { r = e; }
-  check('manual mode refuses with a helpful error', r && r.status === 409 && /docker compose pull/.test(r.message), r && r.message);
+  check('manual mode refuses with a helpful error', r && r.status === 409 && /documentation/.test(r.message), r && r.message);
 
   // ---- apply in docker mode ----
   fresh();
@@ -116,6 +117,7 @@ const gh = http.createServer((req, res) => {
   });
   svc2.store.data.lastResult = { version: 'v1.0.5' };
   svc2.store.data.lastCheck = new Date().toISOString();
+  svc2.imageAvailable = async () => true; // live ghcr round-trip — pinned for the suite
   check('explicit unknown version 404s', await svc2.apply('v9.9.9').catch((e) => e.status) === 404);
   r = await svc2.apply();
   check('docker mode stages the request', r.staged === true);
@@ -139,6 +141,12 @@ const gh = http.createServer((req, res) => {
   st = svc2.status();
   check('status.env parsed', st.status && st.status.STATE === 'running' && st.status.STEP === 'health', JSON.stringify(st.status));
 
+  // the finished update reconciles the history entry (the "Roll back" button
+  // keys on state === 'done')
+  fs.writeFileSync(path.join(updDir, 'status.env'), `ID=${req.ID}\nSTATE=done\nACTION=update\nVERSION=v1.0.5\nAT=2026-11-20T00:00:00Z\n`);
+  st = svc2.status();
+  check('history state reconciles with the status file', st.history[0].state === 'done', JSON.stringify(st.history[0]));
+
   // ---- rollback ----
   fs.unlinkSync(path.join(updDir, 'request.json')); // the staged update was "processed"
   r = await svc2.rollback();
@@ -146,6 +154,19 @@ const gh = http.createServer((req, res) => {
   check('rollback request staged', r.staged === true && rreq.ACTION === 'rollback', JSON.stringify(rreq));
   check('rollback targets the previous version', rreq.VERSION === svc2.current, rreq.VERSION);
   check('rollback reuses the pre-update snapshot', Boolean(rreq.BACKUP) && fs.existsSync(path.join(updDir, rreq.BACKUP)), rreq.BACKUP);
+
+  // the image gate: a version whose container image is not published must be
+  // refused BEFORE the (long) db snapshot
+  fs.unlinkSync(path.join(updDir, 'request.json'));
+  const gate = new Upd2({
+    config: { dataDir: process.env.DATA_DIR },
+    audit: { append() {} },
+    publish() {},
+  });
+  gate.store.data.lastResult = { version: 'v1.0.5' };
+  gate.imageAvailable = async () => false;
+  const gateErr = await gate.apply().catch((e) => e);
+  check('image gate refuses unpublished versions before the snapshot', gateErr.status === 409 && /not published/.test(gateErr.message), gateErr.message);
   process.env.HOLO_DEPLOY = origDeploy;
 
   console.log(failures ? `\n${failures} FAILURES` : '\nall updates checks passed');

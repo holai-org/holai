@@ -76,11 +76,32 @@ class UpdateService {
       major: Boolean(s.lastResult && this._isMajor(plain(CURRENT), plain(s.lastResult.version))),
       release: s.lastResult,
       history: s.history || [],
+      // a compact recent-releases list for the dashboard (channel-filtered,
+      // newest first) — the page otherwise shows only the update offer
+      releases: (this._releases?.list ?? [])
+        .filter((r) => r && !r.draft && (s.channel === 'stable' ? !r.prerelease : true))
+        .slice(0, 8)
+        .map((r) => ({
+          version: String(r.tag_name || '').trim(),
+          prerelease: Boolean(r.prerelease),
+          publishedAt: r.published_at || null,
+          url: r.html_url || null,
+        })),
     };
     const staged = this.readRequest();
     if (staged) out.staged = staged;
     const st = this.readStatus();
     if (st) out.status = st;
+    // reconcile history: the updater finishes a staged request while the core
+    // is being replaced — the entry left behind still says "staged" until the
+    // status file reports the outcome (the "Roll back" button keys on it)
+    if (st && (st.STATE === 'done' || st.STATE === 'failed')) {
+      const h = (this.store.data.history || []).find((x) => x.id === st.ID);
+      if (h && h.state !== st.STATE) {
+        h.state = st.STATE;
+        this.store.persist();
+      }
+    }
     return out;
   }
 
@@ -195,6 +216,24 @@ class UpdateService {
     return ok;
   }
 
+  /** channel-filtered releases, one page — the dashboard's "recent
+   *  releases" list (installing any published version is allowed: the
+   *  image gate above protects against unpublished ones) */
+  async releasesPage(page = 0, perPage = 5) {
+    const list = await this.releases();
+    const stable = this.store.data.channel === 'stable';
+    const items = list
+      .filter((r) => r && !r.draft && (stable ? !r.prerelease : true))
+      .map((r) => ({
+        version: String(r.tag_name || '').trim(),
+        prerelease: Boolean(r.prerelease),
+        publishedAt: r.published_at || null,
+        url: r.html_url || null,
+      }));
+    const from = page * perPage;
+    return { items: items.slice(from, from + perPage), page, hasMore: from + perPage < items.length };
+  }
+
   /** one release by exact tag (any channel — explicit versions win) */
   async findRelease(version) {
     const list = await this.releases();
@@ -224,7 +263,7 @@ class UpdateService {
   async apply(version) {
     if (this.mode !== 'docker') {
       throw Object.assign(
-        new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual) — update with: docker compose pull core && docker compose up -d core, or re-run setup.sh'),
+        new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual) — update from the console as described in the documentation (docs/deployment.md → Software updates & rollback)'),
         { status: 409 }
       );
     }
@@ -232,8 +271,13 @@ class UpdateService {
       throw Object.assign(new Error('an update is already staged/running — check the status first'), { status: 409 });
     }
     const to = await this._resolveTarget(version);
-    if (this.readStatus()?.state === 'running') {
+    if (this.readStatus()?.STATE === 'running') {
       throw Object.assign(new Error('an update is running right now'), { status: 409 });
+    }
+    // the image must be published AND pullable — otherwise the updater's
+    // pull would fail after the (long) snapshot; fail before the snapshot
+    if (!(await this.imageAvailable(to))) {
+      throw Object.assign(new Error(`the container image for ${to} is not published yet`), { status: 409 });
     }
     const image = `ghcr.io/${this.store.data.repo}/core:${to}`;
     const backup = `backup-${to}.db`;
@@ -266,12 +310,12 @@ class UpdateService {
   /** stage a rollback request (previous image + the pre-update db snapshot) */
   async rollback(toVersion) {
     if (this.mode !== 'docker') {
-      throw Object.assign(new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual)'), { status: 409 });
+      throw Object.assign(new Error('this instance is not managed by the host updater (HOLO_DEPLOY=manual) — roll back from the console as described in the documentation (docs/deployment.md → Software updates & rollback)'), { status: 409 });
     }
     if (this.readRequest()) {
       throw Object.assign(new Error('an update is already staged/running — check the status first'), { status: 409 });
     }
-    if (this.readStatus()?.state === 'running') {
+    if (this.readStatus()?.STATE === 'running') {
       throw Object.assign(new Error('an update is running right now'), { status: 409 });
     }
     const last = (this.store.data.history || []).find((h) => h.action === 'update');

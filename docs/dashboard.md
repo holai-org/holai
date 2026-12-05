@@ -79,8 +79,10 @@ Login
 10. **Software updates** (admin) — current version, stable/unstable
     channel, "check for updates", the available release with its notes and
     the confirmed **Update now** flow (db snapshot → host updater → health
-    check, live progress) plus one-click **Roll back**; details in
-    [deployment.md](deployment.md) → "Software updates & rollback".
+    check, live progress) plus one-click **Roll back** — updates happen
+    here only; in manual mode the page points to the documentation
+    instead. Details in [deployment.md](deployment.md) →
+    "Software updates & rollback".
 11. **Remote access** — status of the hub tunnel, connection QR code
     (encoded as `holai://connect?hub=…&home=…&key=…&ek=…`), hub credentials,
     register / rotate pair key; see [hub.md](hub.md).

@@ -83,7 +83,7 @@ Login
 9. **Env variables** — sleutellijst met gemaskeerde waarden; secrets
    kunnen worden overschreven maar zijn na het opslaan nooit meer te
    bekijken.
-10. **Software-updates** (admin) — huidige versie, kanaal stable/unstable, „zoek naar updates”, de beschikbare release met zijn notities en de bevestigde **Nu bijwerken**-stroom (momentopname van de db → host-updater → gezondheidscheck, live voortgang) plus **Terugrollen** met één klik; details in [deployment.md](deployment.md) → „Software-updates & terugrollen”.
+10. **Software-updates** (admin) — huidige versie, kanaal stable/unstable, „zoek naar updates”, de beschikbare release met zijn notities en de bevestigde **Nu bijwerken**-stroom (momentopname van de db → host-updater → gezondheidscheck, live voortgang) plus **Terugrollen** met één klik — bijwerken gebeurt alleen hier; in de handmatige modus verwijst de pagina naar de documentatie. Details in [deployment.md](deployment.md) → „Software-updates & terugrollen”.
 11. **Remote access** — status van de hub-tunnel, verbindings-QR-code
     (gecodeerd als `holai://connect?hub=…&home=…&key=…&ek=…`),
     hub-credentials, register / pair key roteren; zie [hub.md](hub.md).

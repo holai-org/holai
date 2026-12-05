@@ -23,21 +23,83 @@
 # Only docker CLI + bash required. Works for the docker compose deployment;
 # bare-metal installations update with git pull + restart (docs/deployment.md).
 # Piped installs (`bash <(curl …) update`) have no source location — the
-# sources dir comes from HOLOAI_DIR or the default install folder ~/holai.
+# sources dir is found automatically (the running core container knows it);
+# HOLOAI_DIR overrides, the default install folder ~/holai is the fallback.
 set -uo pipefail
 
+# when the script is downloaded to a temp folder, the running containers know
+# the real install on this host. Two shapes:
+#   core container  -> its /app/data/updates bind points at
+#                      <sources>/server/data/updates
+#   updater sidecar -> its sources bind points at <sources> (mounted /holai)
+# The sidecar shape matters after a swap: the sidecar recreated the core, so
+# the core's own bind source is the sidecar-internal path.
+detect_install() {
+  local name mounts m msrc mdest dir proj
+  command -v docker >/dev/null 2>&1 || return 1
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    mounts=$(docker inspect "$name" --format '{{range .Mounts}}{{if .Source}}{{.Source}}|{{.Destination}}
+{{end}}{{end}}' 2>/dev/null) || continue
+    while IFS= read -r m; do
+      [ -n "$m" ] || continue
+      msrc=${m%%|*}; mdest=${m#*|}
+      case "$mdest" in
+        /app/data/updates) dir=$(dirname "$(dirname "$(dirname "$msrc")")") ;;
+        /holai)            dir=$msrc ;;
+        *) continue ;;
+      esac
+      dir="${dir//\\//}"
+      if [ -f "$dir/docker-compose.yml" ]; then
+        HOLAI_DIR="$dir"
+        if [ "$mdest" = "/app/data/updates" ]; then
+          DETECTED_CORE="$name"
+        else
+          proj=$(docker inspect "$name" --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null)
+          DETECTED_CORE=$(docker ps --filter "label=com.docker.compose.project=$proj" \
+            --filter 'label=com.docker.compose.service=core' --format '{{.Names}}' 2>/dev/null | head -n1)
+          DETECTED_CORE=${DETECTED_CORE:-$name}
+        fi
+        return 0
+      fi
+    done <<< "$mounts"
+  done < <(docker ps --format '{{.Names}}' 2>/dev/null)
+  return 1
+}
+
 # resolve the sources dir: explicit env > the script's own location >
-# the default install folder (covers `bash <(curl …) update` one-liners)
+# the running core container > the default install folder
+HOLAI_DIR=""
+DETECTED_CORE=""
 if [ -n "${HOLOAI_DIR:-}" ]; then
   HOLAI_DIR="$HOLOAI_DIR"
 else
   HOLAI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)" || HOLAI_DIR=""
+  [ -f "$HOLAI_DIR/docker-compose.yml" ] || HOLAI_DIR=""
 fi
-if [ -z "$HOLAI_DIR" ] || [ ! -f "$HOLAI_DIR/docker-compose.yml" ]; then
-  HOLAI_DIR="${HOLOAI_DIR:-$HOME/holai}"
+if [ -z "$HOLAI_DIR" ]; then detect_install || true; fi
+if [ -z "$HOLAI_DIR" ]; then HOLAI_DIR="$HOME/holai"; fi
+if [ ! -f "$HOLAI_DIR/docker-compose.yml" ]; then
+  echo "› couldn't find the holai install folder (tried: $HOLAI_DIR) — set HOLOAI_DIR to the folder with docker-compose.yml" >&2
+  exit 1
 fi
 UPD_DIR="$HOLAI_DIR/server/data/updates"
-CORE_CONTAINER="${CORE_CONTAINER:-$(basename "$HOLAI_DIR")-core-1}"
+CORE_CONTAINER="${CORE_CONTAINER:-${DETECTED_CORE:-$(basename "$HOLAI_DIR")-core-1}}"
+
+# the real HOST path of the sources — the compose binds must point at it even
+# when this script runs inside the updater sidecar: there the sources live at
+# /holai (container-internal), and a plain relative bind would make the
+# daemon create EMPTY host dirs — the swapped core would silently lose its
+# plugins and the update channel (HOLO_SRC is interpolated by docker-compose.yml)
+HOST_SRC="$HOLAI_DIR"
+if command -v docker >/dev/null 2>&1; then
+  self_src=$(docker inspect "$HOSTNAME" --format '{{range .Mounts}}{{if eq .Destination "/holai"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
+  if [ -n "$self_src" ]; then HOST_SRC="$self_src"; fi
+fi
+HOST_SRC="${HOST_SRC//\\//}"
+if command -v cygpath >/dev/null 2>&1; then
+  HOST_SRC=$(cygpath -m "$HOST_SRC" 2>/dev/null || echo "$HOST_SRC")
+fi
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
 POLL_SECONDS="${POLL_SECONDS:-10}"
 REPO="${HOLO_REPO:-holai-org/holai}"
@@ -74,7 +136,7 @@ compose() {
   # var behind that overrides the project .env and points at the WRONG files;
   # the core service itself lives in docker-compose.yml only (the gpu/plugin
   # sidecars never touch it), so the swap stays correct on every setup
-  COMPOSE_FILE="$HOLAI_DIR/docker-compose.yml" $_COMPOSE_CMD --project-directory "$HOLAI_DIR" "$@"
+  COMPOSE_FILE="$HOLAI_DIR/docker-compose.yml" HOLO_SRC="$HOST_SRC" $_COMPOSE_CMD --project-directory "$HOLAI_DIR" "$@"
 }
 
 write_status() {
@@ -211,7 +273,7 @@ archive_request() {
 core_version() {
   # < /dev/null: exec -T still attaches the caller's stdin — an open pipe
   # would leave the exec waiting for EOF forever
-  compose exec -T core node -p "require('/app/package.json').version" < /dev/null 2>/dev/null | tr -d '[:space:]'
+  compose exec -T core node -p "require('/app/package.json').version" < /dev/null | tr -d '[:space:]'
 }
 
 resolve_version() {
@@ -230,7 +292,7 @@ resolve_version() {
 # consistent even while the WAL is active (a plain host-side `cp` would not)
 snapshot_via_core() {
   local backup="$1"
-  compose exec -T core node -e "require('/app/src/core/db').snapshot('/app/data/updates/$backup')" < /dev/null 2>/dev/null
+  compose exec -T core node -e "require('/app/src/core/db').snapshot('/app/data/updates/$backup')" < /dev/null
 }
 
 newest_snapshot() {

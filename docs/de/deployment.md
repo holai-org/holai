@@ -106,18 +106,20 @@ Das Dashboard hat eine Seite **Software-Updates** (Admin):
   Nach Bestätigung zieht der Core einen **Datenbank-Schnappschuss**, legt
   eine flache Anfrage-Datei in `server/data/updates/` ab — und ist damit
   fertig: der Container kann sich nicht selbst ersetzen.
-- **Der Updater** ist Teil des Compose-Stacks (Dienst `updater`): ein kleiner Sidecar mit gebindetem Docker-Socket, der die vorgemerkten Anfragen überwacht und ausführt — zieht das Release-Image, markiert das laufende als `holai-core:rollback`, tauscht den Core-Container und wartet auf den HTTP-Gesundheitscheck. Während er läuft, funktioniert die Schaltfläche **„Aktualisieren“** im Dashboard von Anfang bis Ende — ganz ohne Konsole. Der Live-Fortschritt (pull → swap → health) erscheint auf derselben Dashboard-Seite. Dasselbe Skript läuft auch eigenständig (`updater/holai-updater.sh run` auf Linux/RPi/macOS/Git-Bash, `updater/holai-updater.ps1 run` in Windows PowerShell) — `install-service` richtet einen systemd-User-Service auf Linux/RPi ein; auf macOS/Windows druckt es das launchd-/Task-Scheduler-Rezept (oder führe es im Terminal aus, solange nötig).
+- **Der Updater** ist Teil des Compose-Stacks (Dienst `updater`): ein kleiner Sidecar mit gebindetem Docker-Socket, der die vorgemerkten Anfragen überwacht und ausführt — zieht das Release-Image, markiert das laufende als `holai-core:rollback`, tauscht den Core-Container und wartet auf den HTTP-Gesundheitscheck. Während er läuft, funktioniert die Schaltfläche **„Aktualisieren“** im Dashboard von Anfang bis Ende — ganz ohne Konsole. Der Live-Fortschritt (DB-Snapshot → pull → swap → health) erscheint auf derselben Dashboard-Seite. Dasselbe Skript läuft auch eigenständig (`updater/holai-updater.sh run` auf Linux/RPi/macOS/Git-Bash, `updater/holai-updater.ps1 run` in Windows PowerShell) — `install-service` richtet einen systemd-User-Service auf Linux/RPi ein; auf macOS/Windows druckt es das launchd-/Task-Scheduler-Rezept (oder führe es im Terminal aus, solange nötig).
 - **Ausfallsicher**: antwortet die neue Version nie, stellt der Updater
   selbständig das vorherige Image + den DB-Schnappschuss wieder her und
   meldet den Fehler. **Zurückrollen** ist ebenfalls ein Klick (oder
   `./updater/holai-updater.sh once` nach der Anfrage über die API) —
   Rückkehr zur vorherigen Version und zum DB-Schnappschuss von vor dem
   Update; Änderungen seit dem Update gehen verloren (der ehrliche Preis).
-- **Update aus der Konsole** — der Updater stellt den Antrag selbst: `./updater/holai-updater.sh update v0.1.1` (oder `update latest`) macht den Datenbank-Snapshot, zieht das Image der exakten Version und tauscht den Container mit demselben Fail-safe; `rollback` ohne Argument kehrt zur Version des neuesten Snapshots zurück. Funktioniert aus jeder Konsole: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — für eine Installation außerhalb des Standard-Ordners `HOLOAI_DIR=<Ordner>` ergänzen. Das Windows-Pendant in PowerShell (`updater/holai-updater.ps1`) nimmt dieselben Argumente.
+- **Update aus der Konsole** — der Updater stellt den Antrag selbst: `./updater/holai-updater.sh update v0.1.1` (oder `update latest`) macht den Datenbank-Snapshot, zieht das Image der exakten Version und tauscht den Container mit demselben Fail-safe; `rollback` ohne Argument kehrt zur Version des neuesten Snapshots zurück. Funktioniert aus jeder Konsole: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — der Updater findet den Installations-Ordner von selbst (aus den laufenden Containern); `HOLOAI_DIR=<Ordner>` ist nur nötig, wenn das nicht klappt, z. B. bei mehreren Installationen auf einer Maschine. Das Windows-Pendant in PowerShell (`updater/holai-updater.ps1`) nimmt dieselben Argumente.
 Manueller Modus (ohne Host-Updater oder Bare-Metal-Installationen): das
-Dashboard zeigt statt des Knopfes die Befehle — `docker compose pull core
-&& docker compose up -d core`, oder `git fetch --tags && git checkout
-vX.Y.Z && cd server && npm install && npm start`. Der Releases-Feed ist
+Dashboard hat keinen Aktualisierungs-Knopf und verweist auf diese
+Dokumentation. Die Konsolen-Befehle: `docker compose pull core &&
+docker compose up -d core` (Docker-Installation) oder `git fetch --tags
+&& git checkout vX.Y.Z && cd server && npm install && npm start`
+(Bare-Metal). Der Releases-Feed ist
 konfigurierbar (`HOLO_REPO`-Env / ein `repo`-Feld am Channel-Endpoint)
 für Forks.
 

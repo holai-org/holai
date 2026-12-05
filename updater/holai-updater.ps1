@@ -18,30 +18,78 @@
 #   .\holai-updater.ps1 update <v|latest>  console-driven update (snapshot + swap)
 #   .\holai-updater.ps1 rollback [<v>]     roll back (default: the newest snapshot)
 # Only docker CLI required (Docker Desktop must be running).
-# Piped/remote use: set HOLOAI_DIR to the sources folder (default %USERPROFILE%\holai).
+# Piped/remote use: the sources folder is found automatically (the running
+# core container knows it); HOLOAI_DIR overrides, %USERPROFILE%\holai is the
+# fallback.
 
 $ErrorActionPreference = 'Continue'
 try { [System.Net.WebRequest]::DefaultWebProxy = $null } catch { }
 
+# when the script is downloaded to a temp folder, the running containers know
+# the real install on this host. Two shapes:
+#   core container  -> its /app/data/updates bind points at
+#                      <sources>\server\data\updates
+#   updater sidecar -> its sources bind points at <sources> (mounted /holai)
+# The sidecar shape matters after a swap: the sidecar recreated the core, so
+# the core's own bind source is the sidecar-internal path.
+function Find-InstallViaDocker {
+  if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return }
+  foreach ($name in (docker ps --format '{{.Names}}' 2>$null)) {
+    # {{json .Mounts}} instead of an eq-template: PowerShell 5.1 doubles
+    # embedded quotes when calling native exes, which breaks those templates
+    $ms = docker inspect $name --format '{{json .Mounts}}' 2>$null | ConvertFrom-Json
+    foreach ($m in $ms) {
+      $src = "$($m.Source)"
+      if (-not $src) { continue }
+      $dest = "$($m.Destination)"
+      $dir = $null
+      if ($dest -eq '/app/data/updates') { $dir = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $src)) }
+      elseif ($dest -eq '/holai') { $dir = $src }
+      else { continue }
+      if (Test-Path (Join-Path $dir 'docker-compose.yml')) {
+        $script:HolaiDir = $dir
+        $cf = Join-Path $dir 'docker-compose.yml'
+        $id = docker compose -f $cf --project-directory $dir ps -q core 2>$null | Select-Object -First 1
+        if (-not "$id".Trim()) {
+          $id = docker-compose -f $cf --project-directory $dir ps -q core 2>$null | Select-Object -First 1
+        }
+        $script:DetectedCore = if ("$id".Trim()) { "$id".Trim() } else { $name }
+        return
+      }
+    }
+  }
+}
+
 # resolve the sources dir: explicit env > the script's own location >
-# the default install folder
+# the running core container > the default install folder
+$HolaiDir = $null
+$DetectedCore = $null
 if ($env:HOLOAI_DIR) {
   $HolaiDir = $env:HOLOAI_DIR
 } else {
   try { $HolaiDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path) } catch { $HolaiDir = $null }
+  if ($HolaiDir -and -not (Test-Path (Join-Path $HolaiDir 'docker-compose.yml'))) { $HolaiDir = $null }
 }
-if (-not $HolaiDir -or -not (Test-Path (Join-Path $HolaiDir 'docker-compose.yml'))) {
-  $HolaiDir = if ($env:HOLOAI_DIR) { $env:HOLOAI_DIR } else { Join-Path $env:USERPROFILE 'holai' }
+if (-not $HolaiDir) { Find-InstallViaDocker }
+if (-not $HolaiDir) { $HolaiDir = Join-Path $env:USERPROFILE 'holai' }
+if (-not (Test-Path (Join-Path $HolaiDir 'docker-compose.yml'))) {
+  Write-Host "couldn't find the holai install folder (tried: $HolaiDir) - set HOLOAI_DIR to the folder with docker-compose.yml" -ForegroundColor Red
+  exit 1
 }
 $Repo = if ($env:HOLO_REPO) { $env:HOLO_REPO } else { 'holai-org/holai' }
 $UpdDir = Join-Path $HolaiDir 'server\data\updates'
+# the real HOST path of the sources, forward-slashed for docker: the compose
+# binds are interpolated with HOLO_SRC so a swap never points them at
+# daemon-side empty dirs (the core would lose its plugins and the update
+# channel). This script always runs on the host.
+$HostSrc = ($HolaiDir -replace '\\', '/')
 # a leaked COMPOSE_* env var (left over from another tool or session) would
 # override the project's own .env and point the swap at the wrong files or
 # project - compose reads the project .env itself, so drop the strays
 Remove-Item Env:COMPOSE_FILE -ErrorAction SilentlyContinue
 Remove-Item Env:COMPOSE_PROFILES -ErrorAction SilentlyContinue
 Remove-Item Env:COMPOSE_PROJECT_NAME -ErrorAction SilentlyContinue
-$CoreContainer = if ($env:CORE_CONTAINER) { $env:CORE_CONTAINER } else { (Split-Path -Leaf $HolaiDir) + '-core-1' }
+$CoreContainer = if ($env:CORE_CONTAINER) { $env:CORE_CONTAINER } else { if ($DetectedCore) { $DetectedCore } else { (Split-Path -Leaf $HolaiDir) + '-core-1' } }
 $HealthTimeout = if ($env:HEALTH_TIMEOUT) { [int]$env:HEALTH_TIMEOUT } else { 240 }
 $PollSeconds = if ($env:POLL_SECONDS) { [int]$env:POLL_SECONDS } else { 10 }
 
@@ -69,6 +117,7 @@ function Invoke-Compose {
   # the core service lives in docker-compose.yml only (the gpu/plugin
   # sidecars never touch it), so the swap stays correct on every setup
   $env:COMPOSE_FILE = Join-Path $HolaiDir 'docker-compose.yml'
+  $env:HOLO_SRC = $HostSrc
   & $script:ComposeCmd[0] $script:ComposeCmd[1..($script:ComposeCmd.Count - 1)] --project-directory $HolaiDir @args
   return ($LASTEXITCODE -eq 0)
 }
@@ -99,8 +148,13 @@ function Test-Health {
 }
 
 function Get-CoreVolume {
-  $out = docker inspect $CoreContainer --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}' 2>$null
-  return ("$out".Trim())
+  # {{json .Mounts}} + ConvertFrom-Json: an eq-template with embedded quotes
+  # breaks under PowerShell 5.1 native-argument quoting
+  $ms = docker inspect $CoreContainer --format '{{json .Mounts}}' 2>$null | ConvertFrom-Json
+  foreach ($m in $ms) {
+    if ("$($m.Destination)" -eq '/app/data') { return "$($m.Name)" }
+  }
+  return ''
 }
 
 function Set-RollbackTag {
@@ -148,7 +202,7 @@ function Archive-Request($id) {
 function Get-CoreVersion {
   # pipe $null: exec -T still attaches the caller's stdin - an open pipe
   # would leave the exec waiting for EOF forever
-  $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version" 2>$null
+  $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version"
   return ("$($args[0])")
 }
 
@@ -165,7 +219,7 @@ function Resolve-Version($v) {
 # snapshot THROUGH the running core — the db.js backup API keeps the copy
 # consistent even while the WAL is active
 function Invoke-Snapshot($backup) {
-  $null | Invoke-Compose exec -T core node -e "require('/app/src/core/db').snapshot('/app/data/updates/$backup')" *> $null
+  $null | Invoke-Compose exec -T core node -e "require('/app/src/core/db').snapshot('/app/data/updates/$backup')"
   return ($LASTEXITCODE -eq 0)
 }
 
@@ -192,7 +246,7 @@ function Stage-Request($action, $version, $image, $backup, $from) {
 function Invoke-ConsoleUpdate($v) {
   $v = Resolve-Version $v
   if (-not $v) { Write-Host 'could not resolve the version - check the network and the repo'; exit 1 }
-  $cur = $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version" 2>$null
+  $cur = $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version"
   $cur = ("$cur").Trim()
   if (-not $cur) { $cur = 'unknown' }
   $backup = "backup-$v.db"
@@ -212,7 +266,7 @@ function Invoke-ConsoleRollback($v) {
     if (-not $snap) { Write-Host 'no snapshot found - pass the version explicitly: rollback v0.1.0'; exit 1 }
     $v = $snap -replace '^backup-', '' -replace '\.db$', ''
   }
-  $cur = $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version" 2>$null
+  $cur = $null | Invoke-Compose exec -T core node -p "require('/app/package.json').version"
   $cur = ("$cur").Trim()
   if (-not $cur) { $cur = 'unknown' }
   Stage-Request 'rollback' $v "ghcr.io/$Repo/core:$v" "backup-$v.db" $cur

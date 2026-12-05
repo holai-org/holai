@@ -48,14 +48,20 @@ services:
       CAMERAS_WORKER_URL: ${CAMERAS_WORKER_URL:-http://cameras-worker:8000}
     volumes:
       - core-data:/app/data                     # response audio + per-plugin data (DB_PATH puts holai.db here)
-      - ./server/plugins:/app/plugins           # your plugins + installed marketplace plugins (persistent)
+      # HOLO_SRC pins the host-side sources dir for the binds. The updater
+      # sidecar runs compose with its own internal project dir (/holai) — a
+      # plain "./..." would make the daemon create EMPTY dirs on the host and
+      # silently cut the new core off from the plugins and the update channel.
+      # The updater exports HOLO_SRC=<real host path>; everywhere else the
+      # default "." behaves exactly like the previous "./..." binds.
+      - ${HOLO_SRC:-.}/server/plugins:/app/plugins           # your plugins + installed marketplace plugins (persistent)
       # software updates: request/status files between the core and the
       # host-side updater (updater/holai-updater.sh) + pre-update db snapshots
-      - ./server/data/updates:/app/data/updates
+      - ${HOLO_SRC:-.}/server/data/updates:/app/data/updates
       # obsidian plugin — the vault must be openable by the desktop Obsidian
       # app, so it is bind-mounted out of the data volume (like the cameras
       # media volume): point Obsidian at <repo>/server/data/plugin-data/obsidian/vault
-      - ./server/data/plugin-data/obsidian/vault:/app/data/plugin-data/obsidian/vault
+      - ${HOLO_SRC:-.}/server/data/plugin-data/obsidian/vault:/app/data/plugin-data/obsidian/vault
     # OS-level confinement (docs/architecture.md "AI confinement & code
     # integrity"): the code tree (src/, node_modules/, dashboard/dist/) is
     # READ-ONLY at runtime — even a fully compromised process cannot patch

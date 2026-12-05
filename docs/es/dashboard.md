@@ -84,7 +84,7 @@ Login
    selected one is the default that answers requests.
 9. **Env variables** — lista de claves con valores enmascarados; los
    secretos se pueden sobrescribir pero nunca volver a verse tras guardar.
-10. **Actualizaciones de software** (admin) — versión actual, canal stable/unstable, «buscar actualizaciones», el release disponible con sus notas y el flujo confirmado de **Actualizar ahora** (instantánea de la base → actualizador del host → comprobación de salud, progreso en vivo) más **Revertir** con un clic; detalles en [deployment.md](deployment.md) → «Actualizaciones de software y reversión».
+10. **Actualizaciones de software** (admin) — versión actual, canal stable/unstable, «buscar actualizaciones», el release disponible con sus notas y el flujo confirmado de **Actualizar ahora** (instantánea de la base → actualizador del host → comprobación de salud, progreso en vivo) más **Revertir** con un clic — las actualizaciones ocurren solo aquí; en modo manual la página apunta a la documentación en su lugar. Detalles en [deployment.md](deployment.md) → «Actualizaciones de software y reversión».
 11. **Remote access** — estado del túnel del hub, código QR de conexión
     (codificado como `holai://connect?hub=…&home=…&key=…&ek=…`),
     credenciales del hub, registrar / rotar la clave de emparejamiento; ver

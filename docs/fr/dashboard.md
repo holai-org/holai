@@ -86,7 +86,7 @@ Login
 9. **Env variables** — liste de clés avec valeurs masquées ; les secrets
    peuvent être écrasés mais ne sont plus jamais consultables après
    enregistrement.
-10. **Mises à jour du logiciel** (admin) — version actuelle, canal stable/unstable, « vérifier les mises à jour », la version disponible avec ses notes et le flux confirmé **Mettre à jour** (instantané de la base → utilisateur hôte → vérification de santé, progression en direct) plus **Revenir en arrière** en un clic ; détails dans [deployment.md](deployment.md) → « Mises à jour du logiciel et retour arrière ».
+10. **Mises à jour du logiciel** (admin) — version actuelle, canal stable/unstable, « vérifier les mises à jour », la version disponible avec ses notes et le flux confirmé **Mettre à jour** (instantané de la base → utilisateur hôte → vérification de santé, progression en direct) plus **Revenir en arrière** en un clic — les mises à jour se font uniquement ici ; en mode manuel la page renvoie à la documentation. Détails dans [deployment.md](deployment.md) → « Mises à jour du logiciel et retour arrière ».
 11. **Remote access** — état du tunnel hub, code QR de connexion (encodé
     `holai://connect?hub=…&home=…&key=…&ek=…`), identifiants hub,
     enregistrement / rotation de la clé d'appairage ; voir

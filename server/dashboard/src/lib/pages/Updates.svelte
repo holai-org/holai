@@ -7,7 +7,6 @@
   import Badge from '../ui/badge.svelte';
   import Card from '../ui/card.svelte';
   import Dialog from '../ui/dialog.svelte';
-  import { cn } from '../utils';
   import { updState, setUpdState, dismissUpdate } from '../updates-state.svelte';
 
   type Release = {
@@ -39,20 +38,40 @@
   let busy = $state(false);
   let checking = $state(false);
   let confirmOpen = $state(false);
+  // recent releases list: any published version can be installed (the core
+  // gates on the image existing) — paged, newest first
+  const REL_PAGE = 5;
+  let relItems = $state<{ version: string; publishedAt: string | null; url: string | null }[]>([]);
+  let relPage = $state(0);
+  let relHasMore = $state(false);
+  let pendingVersion = $state<string | null>(null);
+
+  async function loadReleases(pg = 0) {
+    try {
+      const res = await api.get(`/updates/releases?page=${pg}`);
+      relItems = res.items ?? [];
+      relPage = res.page ?? 0;
+      relHasMore = Boolean(res.hasMore);
+    } catch { /* the endpoint needs a current core — keep the list empty */ }
+  }
   let rollbackOpen = $state(false);
   let pollTimer: ReturnType<typeof setInterval> | undefined;
 
-  onMount(refresh);
+  onMount(() => {
+    refresh();
+    loadReleases(0);
+  });
   onDestroy(() => clearInterval(pollTimer));
 
   async function refresh() {
     try {
       st = await api.get('/updates');
-      setUpdState(Boolean(st.updateAvailable), st.latest ?? st.release?.version ?? null);
-      // while the host updater works the core, poll until it reports done/failed
+      if (st) setUpdState(Boolean(st.updateAvailable), st.latest ?? st.release?.version ?? null);
+      // while the host updater works the core (or the core is still taking
+      // the pre-update db snapshot), poll until it reports done/failed
       const running = st?.status?.STATE === 'running';
-      if (running && !pollTimer) pollTimer = setInterval(refresh, 3000);
-      if (!running && pollTimer) {
+      if ((running || progBusy) && !pollTimer) pollTimer = setInterval(refresh, 3000);
+      if (!running && !progBusy && pollTimer) {
         clearInterval(pollTimer);
         pollTimer = undefined;
         if (st?.status?.STATE === 'done') toast({ title: $t('upd.doneTitle'), description: `${st.status.ACTION} ${st.status.VERSION ?? ''}` });
@@ -89,32 +108,62 @@
   async function apply() {
     confirmOpen = false;
     busy = true;
+    // the POST blocks while the core takes the db snapshot (minutes on big
+    // databases) — the progress panel shows the snapshot step meanwhile
+    progAction = 'update';
+    progVersion = pendingVersion ?? st?.release?.version ?? '';
+    progBusy = true;
+    const body = pendingVersion ? { version: pendingVersion } : {};
+    pendingVersion = null;
     try {
-      st = await api.post('/updates/apply', {});
+      st = await api.post('/updates/apply', body);
       toast({ title: $t('upd.stagedToast') });
-      refresh();
     } catch (err: any) {
       toast({ title: $t('upd.applyFailed'), description: err.message, variant: 'destructive' });
     } finally {
       busy = false;
+      progBusy = false;
+      refresh();
     }
   }
 
   async function rollback() {
     rollbackOpen = false;
     busy = true;
+    progAction = 'rollback';
+    progVersion = st?.current ?? '';
+    progBusy = true;
     try {
       st = await api.post('/updates/rollback', {});
       toast({ title: $t('upd.rollbackStaged') });
-      refresh();
     } catch (err: any) {
       toast({ title: $t('upd.applyFailed'), description: err.message, variant: 'destructive' });
     } finally {
       busy = false;
+      progBusy = false;
+      refresh();
     }
   }
 
-  const STEP_KEYS: Record<string, string> = { pull: 'upd.stepPull', swap: 'upd.stepSwap', db: 'upd.stepDb', health: 'upd.stepHealth' };
+  // the progress panel: every update walks its own step list — the core
+  // takes the db snapshot first (rollback safety), the host updater then
+  // pulls, swaps and health-checks; a rollback re-does swap + db restore
+  const STEPS: Record<string, string[]> = {
+    update: ['snapshot', 'pull', 'swap', 'health'],
+    rollback: ['swap', 'db', 'health'],
+  };
+  let progBusy = $state(false);
+  let progAction = $state<'update' | 'rollback'>('update');
+  let progVersion = $state('');
+  function progSteps(): string[] {
+    return STEPS[(st?.status?.ACTION ?? progAction) === 'rollback' ? 'rollback' : 'update'];
+  }
+  function progCurrent(): number {
+    if (progBusy) return 0; // the POST is still open: snapshot (update) / swap (rollback)
+    const list = progSteps();
+    const idx = list.indexOf(st?.status?.STEP ?? '');
+    return idx < 0 ? list.length - 1 : idx;
+  }
 
   // release bodies come as plain text with bare URLs ("Full Changelog: …") —
   // turn them into real links, keep everything else untouched
@@ -128,23 +177,15 @@
       .map((part) => (/^https?:\/\//.test(part) ? { url: part } : part) as NotePart);
   }
 
-  let copied = $state(false);
-  // setup-style one-liners: they download the helper themselves and run in
-  // ANY console — the release version is embedded so a copy is complete
-  const RAW = 'https://raw.githubusercontent.com/holai-org/holai/main';
-  const UPDATER_TABS = [
-    { id: 'bash', label: 'bash · Linux/macOS', tpl: `bash <(curl -fsSL ${RAW}/updater/holai-updater.sh) update %V%` },
-    { id: 'ps', label: 'PowerShell · Windows', tpl: `irm ${RAW}/updater/holai-updater.ps1 -OutFile "$env:TEMP/holai-updater.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP/holai-updater.ps1" update %V%` },
-  ];
-  let osTab = $state(navigator.userAgent.includes('Windows') ? 'ps' : 'bash');
-  // %V% → the version this dashboard currently offers
-  const updaterCmd = (v) => (UPDATER_TABS.find((x) => x.id === osTab)?.tpl ?? UPDATER_TABS[0].tpl).replace('%V%', v);
-  async function copyUpdaterCmd(cmd) {
-    try {
-      await navigator.clipboard.writeText(cmd);
-      copied = true;
-      setTimeout(() => (copied = false), 2000);
-    } catch { /* clipboard blocked — the command is selectable text anyway */ }
+  // is this release newer than the RUNNING core? (plain semver, no deps)
+  function newerThanInstalled(version: string): boolean {
+    const p = (v: string) => (v || '').replace(/^v/, '').split('.').map(Number);
+    const a = p(version); const b = p(st?.current ?? '');
+    for (let i = 0; i < 3; i++) {
+      const d = (a[i] || 0) - (b[i] || 0);
+      if (d !== 0) return d > 0;
+    }
+    return false;
   }
 </script>
 
@@ -195,17 +236,9 @@
               {$t('upd.wontUpdate')}
             </Button>
             {#if st.mode === 'docker' && st.imageAvailable}
-              <Button size="sm" disabled={busy || st.status?.STATE === 'running'} onclick={() => (confirmOpen = true)}>
+              <Button size="sm" disabled={busy || st.status?.STATE === 'running'} onclick={() => { pendingVersion = null; confirmOpen = true; }}>
                 {$t('upd.applyBtn')}
               </Button>
-              {#if busy}
-                <!-- the apply request is open: the core is taking the db
-                     snapshot, which can take minutes on big databases -->
-                <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
-                  {$t('upd.staging')}
-                </span>
-              {/if}
             {/if}
           </div>
           {#if st.mode === 'docker' && st.release && !st.imageAvailable}
@@ -221,60 +254,75 @@
       </div>
     {/if}
 
-    <!-- manual mode guidance -->
+    <!-- manual mode guidance: no console commands here — point at the docs -->
     {#if st.mode !== 'docker'}
       <p class="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
-        {$t('upd.modeManualHint')}
+        {$t('upd.manualDocs')}
+        <a class="underline" href="https://github.com/holai-org/holai/blob/main/docs/deployment.md#software-updates--rollback" target="_blank" rel="noreferrer">docs/deployment.md</a>
       </p>
     {/if}
 
-    <!-- live update status -->
-    {#if st.status}
-      <div class="mt-3 rounded-md border p-2 text-sm">
-        {#if st.status.STATE === 'running'}
-          <span class="font-medium">{$t('upd.statusRunning')}</span>
-          <span class="text-muted-foreground"> — {st.status.ACTION} {st.status.VERSION ?? ''} · {$t(STEP_KEYS[st.status.STEP ?? ''] ?? 'upd.stepWait')}…</span>
-        {:else if st.status.STATE === 'done'}
-          <span class="font-medium text-green-600 dark:text-green-400">{$t('upd.done')}</span>
-          <span class="text-muted-foreground"> — {st.status.ACTION} {st.status.VERSION ?? ''}</span>
-        {:else}
-          <span class="font-medium text-destructive">{$t('upd.failed')}</span>
-          <span class="text-muted-foreground"> — {st.status.ERROR ?? ''}</span>
-          {#if st.mode === 'docker' && st.status.SWAPPED === '1'}
-            <!-- only a swapped container leaves something to roll back —
-                 a failed pull changed NOTHING -->
-            <Button variant="outline" size="sm" class="ml-2" onclick={rollback}>{$t('upd.rollbackBtn')}</Button>
+    <!-- live progress: title row + the step list, fed by status.env -->
+    {#if st.status || progBusy}
+      {@const running = st.status?.STATE === 'running'}
+      {@const done = st.status?.STATE === 'done'}
+      {@const failed = st.status?.STATE === 'failed'}
+      {@const action = st.status?.ACTION ?? progAction}
+      {@const steps = progSteps()}
+      {@const cur = progCurrent()}
+      <div class="mt-3 rounded-md border p-3 text-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          {#if running}
+            <span class="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+            <span class="font-medium">
+              {$t(action === 'rollback' ? 'upd.progRollback' : 'upd.progUpdate', { v: st.status?.VERSION ?? '' })}
+            </span>
+          {:else if progBusy}
+            <span class="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+            <span class="font-medium">
+              {$t(action === 'rollback' ? 'upd.progRollback' : 'upd.progUpdate', { v: progVersion })}
+            </span>
+          {:else if done}
+            <span class="font-medium text-green-600 dark:text-green-400">{$t('upd.done')}</span>
+            <span class="text-muted-foreground"> — {action} {st.status?.VERSION ?? ''}</span>
+          {:else if failed}
+            <span class="font-medium text-destructive">{$t('upd.failed')}</span>
+            <span class="text-muted-foreground"> — {st.status?.ERROR ?? ''}</span>
+            {#if st.mode === 'docker' && st.status?.SWAPPED === '1'}
+              <!-- only a swapped container leaves something to roll back —
+                   a failed pull changed NOTHING -->
+              <Button variant="outline" size="sm" class="ml-2" onclick={rollback}>{$t('upd.rollbackBtn')}</Button>
+            {/if}
           {/if}
+        </div>
+        {#if running || (progBusy && !done && !failed)}
+          <ol class="mt-2 space-y-1 text-xs">
+            {#each steps as s, i (s)}
+              <li class="flex items-center gap-2">
+                {#if i < cur}
+                  <span class="w-4 shrink-0 text-center text-green-600 dark:text-green-400">✓</span>
+                  <span class="text-muted-foreground">{$t(`upd.step${s[0].toUpperCase()}${s.slice(1)}`)}</span>
+                {:else if i === cur}
+                  <span class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+                  <span>{$t(`upd.step${s[0].toUpperCase()}${s.slice(1)}`)}</span>
+                {:else}
+                  <span class="w-4 shrink-0 text-center text-muted-foreground/50">·</span>
+                  <span class="text-muted-foreground/70">{$t(`upd.step${s[0].toUpperCase()}${s.slice(1)}`)}</span>
+                {/if}
+              </li>
+            {/each}
+          </ol>
         {/if}
       </div>
     {:else if st.staged}
       <p class="mt-3 rounded-md border p-2 text-sm">
         {$t('upd.staged')} — <span class="font-mono text-xs">{st.staged.ACTION} {st.staged.VERSION}</span>
-        {#if st.mode === 'manual'}<span class="text-muted-foreground"> · {$t('upd.stagedManual')}</span>{/if}
       </p>
-      {#if st.mode === 'docker' && (st.staged || (st.status?.STATE === 'failed' && st.status.SWAPPED !== '1'))}
-        <div class="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
-          <div class="font-medium">{$t('upd.howTitle')}</div>
-          <p>{$t('upd.howRun')}</p>
-          <div class="flex flex-wrap gap-1">
-            {#each UPDATER_TABS as tab (tab.id)}
-              <button
-                class={cn(
-                  'rounded-t-md border border-b-0 px-3 py-1 text-xs',
-                  osTab === tab.id ? 'bg-muted/60 font-medium' : 'text-muted-foreground hover:bg-muted/30'
-                )}
-                onclick={() => { osTab = tab.id; copied = false; }}
-              >
-                {tab.label}
-              </button>
-            {/each}
-          </div>
-          <div class="flex items-center gap-2 rounded-md rounded-tl-none border bg-muted/60 px-2 py-1">
-            <code class="min-w-0 flex-1 overflow-x-auto font-mono">{updaterCmd(st.release.version)}</code>
-            <Button variant="outline" size="sm" class="shrink-0" onclick={() => copyUpdaterCmd(updaterCmd(st.release.version))}>{copied ? $t('upd.copied') : $t('upd.copy')}</Button>
-          </div>
-          <p class="text-muted-foreground">{$t('upd.howWhat')}</p>
-        </div>
+      {#if st.mode === 'docker'}
+        <p class="mt-1 text-xs text-muted-foreground">
+          {$t('upd.stagedDocs')}
+          <a class="underline" href="https://github.com/holai-org/holai/blob/main/docs/deployment.md#software-updates--rollback" target="_blank" rel="noreferrer">docs/deployment.md</a>
+        </p>
       {/if}
     {/if}
 
@@ -285,6 +333,48 @@
           {$t('upd.rollbackBtn')}
         </Button>
         <span class="text-xs text-muted-foreground">{$t('upd.rollbackHint')}</span>
+      </div>
+    {/if}
+
+    <!-- recent releases: install ANY published version (downgrades included,
+         the core gates on the image) — paged, newest first -->
+    {#if relItems.length > 0}
+      <div class="mt-4">
+        <div class="text-sm font-medium">{$t('upd.recentTitle')}</div>
+        <div class="mt-1 space-y-1">
+          {#each relItems as rel (rel.version)}
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-40 shrink-0 text-muted-foreground">{rel.publishedAt ? new Date(rel.publishedAt).toLocaleString() : ''}</span>
+              <span class="font-mono">{rel.version}</span>
+              {#if rel.version === st.latest}
+                <Badge variant="secondary">{$t('upd.chipOffer')}</Badge>
+              {:else if newerThanInstalled(rel.version)}
+                <Badge variant="outline">{$t('upd.chipNewer')}</Badge>
+              {:else}
+                <Badge variant="outline">{$t('upd.chipInstalled')}</Badge>
+              {/if}
+              {#if rel.url}
+                <a class="text-muted-foreground underline" href={rel.url} target="_blank" rel="noreferrer">{$t('upd.openRelease')}</a>
+              {/if}
+              {#if rel.version !== st.current}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="ml-auto"
+                  disabled={busy || Boolean(st.staged) || st.status?.STATE === 'running'}
+                  onclick={() => { pendingVersion = rel.version; confirmOpen = true; }}
+                >
+                  {$t('upd.installThis')}
+                </Button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <div class="mt-2 flex items-center justify-center gap-2 text-sm">
+          <Button variant="outline" size="sm" onclick={() => loadReleases(relPage - 1)} disabled={relPage === 0}>{$t('upd.prev')}</Button>
+          <span class="text-muted-foreground">{$t('upd.pageOf').replace('{n}', String(relPage + 1))}</span>
+          <Button variant="outline" size="sm" onclick={() => loadReleases(relPage + 1)} disabled={!relHasMore}>{$t('upd.next')}</Button>
+        </div>
       </div>
     {/if}
 

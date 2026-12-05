@@ -23,6 +23,11 @@ module.exports = function updateRoutes({ updates }) {
     }
   }));
 
+  // paginated recent releases (the dashboard's "install any version" list)
+  router.get('/releases', requireScope('settings:updates'), wrap(async (req, res) => {
+    ok(res, await updates.releasesPage(Number(req.query.page) || 0));
+  }));
+
   router.post('/apply', requireScope('settings:updates'), wrap(async (req, res) => {
     try {
       ok(res, await updates.apply(req.body?.version));

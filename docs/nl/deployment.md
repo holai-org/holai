@@ -118,7 +118,7 @@ Het dashboard heeft een pagina **Software-updates** (admin):
   macOS/Windows drukt het commando het launchd-/Taakplanner-recept af in
   plaats van te installeren (of draai het in een terminal wanneer nodig). haalt het release-image op, tagt het draaiende image als
   `holai-core:rollback`, maakt de core-container opnieuw aan en wacht op
-  de HTTP-gezondheidscheck. De live voortgang (pull → swap → health) is op
+  de HTTP-gezondheidscheck. De live voortgang (database-kopie → pull → swap → health) is op
   dezelfde dashboardpagina te zien.
 - **Veilig falen**: antwoordt de nieuwe versie nooit, dan herstelt de
   updater zelf het vorige image + de momentopname en meldt de fout.
@@ -126,11 +126,12 @@ Het dashboard heeft een pagina **Software-updates** (admin):
   na het verzoek via de API) — terug naar de vorige versie en de
   databasemomentopname van vóór de update; wijzigingen na de update gaan
   verloren (dat is de eerlijke prijs).
-- **Update vanuit de console** — de updater stelt het verzoek zelf op: `./updater/holai-updater.sh update v0.1.1` (of `update latest`) maakt de database-kopie, haalt de image van die exacte versie op en verwisselt de container met hetzelfde vangnet; `rollback` zonder argument gaat terug naar de versie van de nieuwste kopie. Werkt vanuit elke console: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — voor een installatie buiten de standaardmap: `HOLOAI_DIR=<map>` toevoegen. De Windows-tweeling in PowerShell (`updater/holai-updater.ps1`) accepteert dezelfde argumenten.
+- **Update vanuit de console** — de updater stelt het verzoek zelf op: `./updater/holai-updater.sh update v0.1.1` (of `update latest`) maakt de database-kopie, haalt de image van die exacte versie op en verwisselt de container met hetzelfde vangnet; `rollback` zonder argument gaat terug naar de versie van de nieuwste kopie. Werkt vanuit elke console: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — de updater vindt de installatiemap vanzelf (uit de draaiende containers); `HOLOAI_DIR=<map>` is alleen nodig als dat niet lukt, bijv. bij meerdere installaties op één machine. De Windows-tweeling in PowerShell (`updater/holai-updater.ps1`) accepteert dezelfde argumenten.
 Handmatige modus (zonder host-updater, of bare-metal-installaties): het
-dashboard toont in plaats van de knop de commando's — `docker compose pull
-core && docker compose up -d core`, of `git fetch --tags && git checkout
-vX.Y.Z && cd server && npm install && npm start`. De releases-feed is
+dashboard heeft geen bijwerkknop en verwijst naar deze documentatie. De
+console-commando's: `docker compose pull core && docker compose up -d
+core` (Docker-installatie) of `git fetch --tags && git checkout vX.Y.Z
+&& cd server && npm install && npm start` (bare-metal). De releases-feed is
 instelbaar (`HOLO_REPO`-env / een `repo`-veld op het kanaal-endpoint)
 voor forks.
 

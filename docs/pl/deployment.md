@@ -94,7 +94,7 @@ Panel ma stronę **Aktualizacje oprogramowania** (admin):
   Harmonogram zadań zamiast instalować (albo uruchom je w terminalu, gdy
   trzeba). pobiera obraz wydania, taguje działający obraz jako
   `holai-core:rollback`, odtwarza kontener rdzenia i czeka na sprawdzenie
-  zdrowia HTTP. Żywy postęp (pull → swap → health) widać na tej samej
+  zdrowia HTTP. Żywy postęp (kopia bazy → pull → swap → health) widać na tej samej
   stronie panelu.
 - **Bezpieczna porażka**: jeśli nowa wersja nigdy nie odpowie, aktualizator
   sam przywróci poprzedni obraz + migawkę bazy i zgłosi błąd. **Wycofanie**
@@ -102,11 +102,12 @@ Panel ma stronę **Aktualizacje oprogramowania** (admin):
   żądaniu przez API) — powrót do poprzedniej wersji i migawki bazy sprzed
   aktualizacji; zmiany dokonane po aktualizacji przepadają (to uczciwa
   cena).
-- **Aktualizacja z konsoli** — aktualizator sam przygotowuje żądanie: `./updater/holai-updater.sh update v0.1.1` (lub `update latest`) wykonuje kopię bazy, pobiera obraz tej konkretnej wersji i podmienia kontener z tym samym zabezpieczeniem; `rollback` bez argumentów wraca do wersji najnowszej kopii. Działa z dowolnej konsoli: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — dla instalacji poza folderem domyślnym dodaj `HOLOAI_DIR=<folder>`. Bliźniak Windows w PowerShell (`updater/holai-updater.ps1`) przyjmuje te same argumenty.
+- **Aktualizacja z konsoli** — aktualizator sam przygotowuje żądanie: `./updater/holai-updater.sh update v0.1.1` (lub `update latest`) wykonuje kopię bazy, pobiera obraz tej konkretnej wersji i podmienia kontener z tym samym zabezpieczeniem; `rollback` bez argumentów wraca do wersji najnowszej kopii. Działa z dowolnej konsoli: `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — aktualizator sam znajduje folder instalacji (na podstawie działających kontenerów); `HOLOAI_DIR=<folder>` jest potrzebny tylko gdy się to nie uda, np. przy kilku instalacjach na jednej maszynie. Bliźniak Windows w PowerShell (`updater/holai-updater.ps1`) przyjmuje te same argumenty.
 Tryb ręczny (bez aktualizatora hosta albo instalacje bare-metal): panel
-zamiast przycisku pokazuje polecenia — `docker compose pull core &&
-docker compose up -d core`, albo `git fetch --tags && git checkout vX.Y.Z
-&& cd server && npm install && npm start`. Feed wydań jest konfigurowalny
+nie ma przycisku aktualizacji i odsyła do tej dokumentacji. Polecenia
+konsoli: `docker compose pull core && docker compose up -d core`
+(instalacja w Dockerze) albo `git fetch --tags && git checkout vX.Y.Z &&
+cd server && npm install && npm start` (bare-metal). Feed wydań jest konfigurowalny
 (`HOLO_REPO` env / pole `repo` w endpoint kanału) — dla forków.
 
 ## Alternatywa bez Dockera (bare metal)

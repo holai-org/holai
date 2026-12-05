@@ -81,7 +81,7 @@ Login
    selected one is the default that answers requests.
 9. **Env variables** — Key-Liste mit maskierten Werten; Secrets lassen sich
    überschreiben, sind nach dem Speichern aber nie wieder einsehbar.
-10. **Software-Updates** (Admin) — aktuelle Version, Kanal stable/unstable, „Nach Updates suchen“, das verfügbare Release mit seinen Notizen und der bestätigte **Jetzt aktualisieren**-Ablauf (DB-Schnappschuss → Host-Updater → Gesundheitscheck, Live-Fortschritt) plus **Zurückrollen** mit einem Klick; Details in [deployment.md](deployment.md) → „Software-Updates & Rollback“.
+10. **Software-Updates** (Admin) — aktuelle Version, Kanal stable/unstable, „Nach Updates suchen“, das verfügbare Release mit seinen Notizen und der bestätigte **Jetzt aktualisieren**-Ablauf (DB-Schnappschuss → Host-Updater → Gesundheitscheck, Live-Fortschritt) plus **Zurückrollen** mit einem Klick — Aktualisierungen geschehen nur hier; im manuellen Modus verweist die Seite stattdessen auf die Dokumentation. Details in [deployment.md](deployment.md) → „Software-Updates & Rollback“.
 11. **Remote access** — Status des Hub-Tunnels, Verbindungs-QR-Code
     (kodiert als `holai://connect?hub=…&home=…&key=…&ek=…`), Hub-Credentials,
     Register / Pair-Key rotieren; siehe [hub.md](hub.md).

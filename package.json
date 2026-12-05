@@ -1,6 +1,6 @@
 {
   "name": "homelite",
-  "version": "0.1.0",
+  "version": "0.1.5",
   "private": true,
   "description": "HomeLite ai (holai) — voice-first smart home: Node.js core, admin dashboard, Flutter client. Run everything from the root folder.",
   "scripts": {

@@ -120,8 +120,8 @@ Le dashboard a une page **Mises à jour du logiciel** (admin) :
   sur macOS/Windows la commande imprime la recette launchd / Planificateur
   des tâches au lieu d'installer (ou lancez-la dans un terminal au besoin). il tire l'image de la version, taggue l'image en cours
   comme `holai-core:rollback`, recrée le conteneur du noyau et attend la
-  vérification de santé HTTP. La progression en direct (pull → swap →
-  health) s'affiche sur la même page du dashboard.
+  vérification de santé HTTP. La progression en direct (instantané de la base → pull →
+  swap → health) s'affiche sur la même page du dashboard.
 - **Échec sûr** : si la nouvelle version ne répond jamais, l'utilisateur
   hôte restaure tout seul l'image précédente + l'instantané de la base et
   signale l'échec. **Revenir en arrière** est aussi un clic (ou
@@ -129,11 +129,13 @@ Le dashboard a une page **Mises à jour du logiciel** (admin) :
   la version précédente et à l'instantané de la base pris avant la mise à
   jour ; les changements faits depuis la mise à jour sont perdus (c'est le
   prix honnête).
-- **Mise à jour depuis la console** — le programme de mise à jour prépare lui-même la demande : `./updater/holai-updater.sh update v0.1.1` (ou `update latest`) prend l'instantané de la base de données, tire l'image de la version exacte et remplace le conteneur avec le même filet de sécurité ; `rollback` sans argument revient à la version de l'instantané le plus récent. Fonctionne depuis n'importe quelle console : `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — pour une installation hors du dossier par défaut, ajoutez `HOLOAI_DIR=<dossier>`. Le jumeau Windows en PowerShell (`updater/holai-updater.ps1`) accepte les mêmes arguments.
+- **Mise à jour depuis la console** — le programme de mise à jour prépare lui-même la demande : `./updater/holai-updater.sh update v0.1.1` (ou `update latest`) prend l'instantané de la base de données, tire l'image de la version exacte et remplace le conteneur avec le même filet de sécurité ; `rollback` sans argument revient à la version de l'instantané le plus récent. Fonctionne depuis n'importe quelle console : `bash <(curl -fsSL https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh) update v0.1.1` — le programme de mise à jour trouve tout seul le dossier d'installation (grâce aux conteneurs en cours) ; `HOLOAI_DIR=<dossier>` n'est utile que s'il n'y parvient pas, p. ex. avec plusieurs installations sur une machine. Le jumeau Windows en PowerShell (`updater/holai-updater.ps1`) accepte les mêmes arguments.
 Mode manuel (sans utilisateur hôte, ou installations bare-metal) : le
-dashboard montre les commandes au lieu du bouton — `docker compose pull
-core && docker compose up -d core`, ou `git fetch --tags && git checkout
-vX.Y.Z && cd server && npm install && npm start`. Le flux des versions est
+dashboard n'a pas de bouton de mise à jour et renvoie à cette
+documentation. Les commandes console : `docker compose pull core &&
+docker compose up -d core` (installation Docker) ou `git fetch --tags
+&& git checkout vX.Y.Z && cd server && npm install && npm start`
+(bare-metal). Le flux des versions est
 configurable (`HOLO_REPO` env / un champ `repo` sur l'endpoint du canal)
 pour les forks.
 

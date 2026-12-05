@@ -106,7 +106,7 @@ The dashboard has a **Software updates** page (admin):
   requests and applies them — pull the release image, tag the running image
   as `holai-core:rollback`, recreate the core container, wait for the HTTP
   health check. With it running, the dashboard **Update** button works
-  end-to-end with no console at all. The live progress (pull → swap →
+  end-to-end with no console at all. The live progress (db snapshot → pull → swap →
   health) shows on the same dashboard page. The same script also runs
   standalone (`updater/holai-updater.sh run` on Linux/RPi/macOS/Git-Bash,
   `updater/holai-updater.ps1 run` on Windows PowerShell) — `install-service`
@@ -126,15 +126,18 @@ The dashboard has a **Software updates** page (admin):
   without arguments returns to the version of the newest snapshot. Works
   from any console via `bash <(curl -fsSL
   https://raw.githubusercontent.com/holai-org/holai/main/updater/holai-updater.sh)
-  update v0.1.1` — for an install outside the default folder add
-  `HOLOAI_DIR=<sources>`. The Windows PowerShell twin
-  (`updater/holai-updater.ps1`) takes the same arguments.
+  update v0.1.1` — the helper finds the install folder by itself (it reads
+  it from the running containers); `HOLOAI_DIR=<sources>` is only needed
+  when that fails, e.g. with several installs on one machine. The Windows
+  PowerShell twin (`updater/holai-updater.ps1`) takes the same arguments.
 
-Manual mode (no host updater, or bare-metal installs): the dashboard shows
-the commands instead of the button — `docker compose pull core &&
-docker compose up -d core`, or `git fetch --tags && git checkout vX.Y.Z &&
-cd server && npm install && npm start`. The release feed is configurable
-(`HOLO_REPO` env / a `repo` field on the channel endpoint) for forks.
+Manual mode (no host updater, or bare-metal installs): the dashboard has
+no update button and points to this documentation instead. The console
+commands: `docker compose pull core && docker compose up -d core`
+(Docker install), or `git fetch --tags && git checkout vX.Y.Z && cd server
+&& npm install && npm start` (bare metal). The release feed is
+configurable (`HOLO_REPO` env / a `repo` field on the channel endpoint)
+for forks.
 
 ## Bare-metal alternative
 
