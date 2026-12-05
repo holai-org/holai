@@ -161,10 +161,9 @@ jobs:
       IOS_EXPORT_READY: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_EXPORT_OPTIONS_PLIST != '' }}
     # builds are gated: release tag (v*) or a manual run only — AND the iOS
     # scaffolding must be committed (a Podfile-less ios/ cannot build; the
-    # job then shows "skipped" instead of failing the release train)
-    if: >
-      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') &&
-      hashFiles('client/ios/Podfile') != ''
+    # scaffold-check step below ends the job early with a notice instead of
+    # a red failure — hashFiles is not available in a JOB-level if)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     defaults:
       run:
@@ -173,7 +172,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
+      - name: iOS scaffolding present? (Podfile committed)
+        id: pod
+        run: |
+          if [ ! -f ios/Podfile ]; then
+            echo "::notice::ios/Podfile is not committed yet — skipping the iOS build. Add it (flutter create --platforms=ios .) to enable the .ipa release."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Flutter
+        if: steps.pod.outputs.ok == 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -181,12 +191,13 @@ jobs:
           cache: true
 
       - name: Install Flutter & CocoaPods dependencies
+        if: steps.pod.outputs.ok == 'true'
         run: |
           flutter pub get
           cd ios && pod install && cd ..
 
       - name: Import signing certificate & provisioning profile
-        if: env.IOS_SIGNING_READY == 'true'
+        if: steps.pod.outputs.ok == 'true' && env.IOS_SIGNING_READY == 'true'
         env:
           CERT_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
@@ -211,7 +222,7 @@ jobs:
           cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
 
       - name: Create ExportOptions.plist
-        if: env.IOS_EXPORT_READY == 'true'
+        if: steps.pod.outputs.ok == 'true' && env.IOS_EXPORT_READY == 'true'
         env:
           EXPORT_OPTIONS: ${{ secrets.IOS_EXPORT_OPTIONS_PLIST }}
         run: |
@@ -222,6 +233,7 @@ jobs:
       # signed export when the Apple secrets are in place; otherwise an
       # unsigned build still validates that the iOS target compiles on CI
       - name: Build iOS IPA
+        if: steps.pod.outputs.ok == 'true'
         run: |
           if [ -f ios/ExportOptions.plist ]; then
             flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
@@ -231,13 +243,13 @@ jobs:
           fi
 
       - name: Clean up keychain & profiles
-        if: always()
+        if: always() && steps.pod.outputs.ok == 'true'
         run: |
           security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
           rm -rf ~/Library/MobileDevice/Provisioning\ Profiles/*
 
       - name: Upload iOS IPA artifact
-        if: env.IOS_SIGNING_READY == 'true'
+        if: steps.pod.outputs.ok == 'true' && env.IOS_SIGNING_READY == 'true'
         uses: actions/upload-artifact@v5
         with:
           name: ios-release-ipa
