@@ -37,7 +37,7 @@ geen docker socket, geen gebruikersdata).
 |----------|-----|---------|
 | `GET /health` | iedereen | `{ok, app:"holai-hub", homes}` — ook de hub-signatuur voor client-discovery |
 | `GET /admin/pubkey` | iedereen | de ed25519-publieke sleutel van de hub (id-pinning) |
-| `POST /admin/homes` | door de hub ondertekend admin-token | een huis registreren / de pair-key ervan zetten of roteren (alleen de hash wordt opgeslagen) |
+| `POST /admin/homes` | door de hub ondertekend admin-token | een huis registreren / de pair-key ervan zetten of roteren (alleen de hash wordt opgeslagen; een optionele `legacyKeys`-array houdt de vorige sleutel levend als legacy-genade) |
 | `DELETE /admin/homes/:id` | door de hub ondertekend admin-token | de externe toegang van een huis intrekken |
 | WS `/home-session?home=<id>&key=<pairKey>` | de *home-core* (uitgaand vanuit het LAN) | registratie + aanwezigheid (heartbeat); het id moet ingeschreven zijn |
 | WS `/tunnel?home=<id>&key=<pairKey>` | een client vanaf internet | valideert key + aanwezigheid, verbindt daarna als brug met de home-session |
@@ -113,7 +113,10 @@ alles wat het frame-protocol spreekt):
   **uitsluitend in de QR-/verbindingsstring**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) en op de telefoon —
   hij wordt **nooit naar de hub gestuurd**, dus de hub blijft hub-blind.
-  Rotatie van de keys roteert `ek` op hetzelfde moment (nieuwe QR om te scannen).
+  Rotatie van de pair-key houdt `ek` STABIEL (lang geleden gescande
+  telefoons ontsleutelen verder en vernieuwen zichzelf); `ek` wordt alleen
+  bij een expliciete intrekking opnieuw gegenereerd — de harde snede die
+  elke oude QR ongeldig maakt.
 - **Frames** (hReq, hRes, push-events) worden verpakt als
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   met **AES-256-GCM**, key = `ek` direct (32 bytes). Elk frame krijgt een
@@ -145,8 +148,13 @@ alles wat het frame-protocol spreekt):
   onderbroken verzoeken falen eerlijk bij de client.
 - **De vertrouwenswortel is de QR/verbindingscode.** Hij draagt de
   koppelsleutel + `ek` — behandel hem als een wachtwoord: wie hem heeft,
-  tunnelt. Rotatie in het dashboard slaat een verse koppelsleutel + ek en
-  maakt elke oude QR ongeldig.
+  tunnelt. Rotatie in het dashboard slaat een verse koppelsleutel; de
+  VORIGE sleutel blijft levend op de hub als **legacy-sleutel** (precies
+  één): telefoons met een oude code — mogelijk maanden buiten de thuis-LAN
+  — kunnen de tunnel nog openen (alleen telefoontunnels; een legacy-sleutel
+  kan zich nooit als de hoofd-sessie van het huis anhaken) en halen de
+  verse code zelf op. **Revoke old phones** is de harde snede: geen
+  legacy-sleutel, verse `ek`, elke oude QR stopt met werken.
 - Residueel: een vijandige root-CA op een apparaat breekt TLS-*verificatie*
   (de E2E-laag houdt); een kale `ws://`-hub behoudt E2E-versleuteling maar
   lekt metadata — geef de voorkeur aan TLS-domeinen.
@@ -162,7 +170,9 @@ alles wat het frame-protocol spreekt):
   VPS-console), daarna met één klik **Register / pair-key ophalen** (de hub
   verifieert het token voordat er iets wordt verzonden). Het home-id wordt
   bij de eerste koppeling toegewezen; "Rotate pair key" vuurt de
-  ondertekende call op ieder moment opnieuw af.
+  ondertekende call op ieder moment opnieuw af (de vorige sleutel blijft
+  levend op de hub als legacy-genade); "Revoke old phones" is de harde
+  snede (geen legacy-sleutel, verse E2E-sleutel).
 - **Admin-dashboard**: de Remote access-pagina — status, de
   verbindings-QR-code, hub-credentials, register/rotate, de string
   kopiëren.

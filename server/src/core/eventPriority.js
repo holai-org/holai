@@ -145,10 +145,35 @@ class EventPriorities {
 
   /** alarm/moderate events newer than the `since` ISO timestamp (string
    *  compare on ISO dates is order-safe) — the speaker and other thin
-   *  clients poll this instead of keeping a websocket open */
-  alarmsSince(since = '') {
-    return this.recent
-      .filter((r) => r.priority !== 'normal' && r.text && String(r.ts) > String(since || ''))
+   *  clients poll this instead of keeping a websocket open.
+   *  `deep: true` (the phone's catch-up after being offline) also reads the
+   *  PERSISTENT audit (tool "events") — the recent ring churns within
+   *  minutes on a busy home, while a phone can be away for days; capped at
+   *  7 days back so a fresh install does not replay a month of detections. */
+  alarmsSince(since = '', { deep = false } = {}) {
+    const ring = this.recent
+      .filter((r) => r.priority !== 'normal' && r.text && String(r.ts) > String(since || ''));
+    let audited = [];
+    if (deep) {
+      try {
+        const floor = new Date(Date.now() - 7 * 86400000).toISOString();
+        const from = String(since || '') > floor ? String(since) : floor;
+        audited = (this.audit?.query?.({ tool: 'events', from, limit: 1000 }) || [])
+          .map((r) => {
+            const a = r.args || {};
+            return {
+              ts: r.ts,
+              type: a.type,
+              priority: a.priority,
+              text: String(a.message || ''),
+            };
+          })
+          .filter((r) => r.priority && r.priority !== 'normal' && r.text);
+      } catch { /* audit hiccup — the ring alone still answers */ }
+    }
+    const key = (r) => `${r.ts}|${r.type}|${r.text}`;
+    const seen = new Set(ring.map(key));
+    return [...ring, ...audited.filter((r) => !seen.has(key(r)))]
       .sort((a, b) => (a.ts < b.ts ? -1 : 1));
   }
 }

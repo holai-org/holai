@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — gebruikersnaam/wachtwoord → JWT; de rol bepaalt zichtbare
-   schermen en beschikbare tools.
+   schermen en beschikbare tools. Een verlopen sessie wordt bij ELKE request afgehandeld: een 401 meldt de gebruiker af, landt op het loginscherm en toont een melding „sessie verlopen” — geen enkele pagina blijft eeuwig laden
 2. **Dashboard** — een widgetraster op een indeling van 4 kolommen (2 op
    telefoons, brede widgets passen zich aan de smallere trama aan). Boven
    het raster staat vast een **systeembalk** (pulserende health-punten
@@ -86,7 +86,7 @@ Login
 10. **Software-updates** (admin) — huidige versie, kanaal stable/unstable, „zoek naar updates”, de beschikbare release met zijn notities en de bevestigde **Nu bijwerken**-stroom (momentopname van de db → host-updater → gezondheidscheck, live voortgang) plus **Terugrollen** met één klik — bijwerken gebeurt alleen hier; in de handmatige modus verwijst de pagina naar de documentatie. Details in [deployment.md](deployment.md) → „Software-updates & terugrollen”.
 11. **Remote access** — status van de hub-tunnel, verbindings-QR-code
     (gecodeerd als `holai://connect?hub=…&home=…&key=…&ek=…`),
-    hub-credentials, register / pair key roteren; zie [hub.md](hub.md).
+    hub-credentials, register / pair key roteren; zie [hub.md](hub.md). De rotatie houdt de vorige koppelsleutel levend als legacy-genade — telefoons met een oude code werken verder en vernieuwen zichzelf; intrekken („revoke old phones”) is de harde snede, alle oude codes stoppen.
 12. **Audit log** — filterbare tabel: wie, wanneer, welk tool, args,
     resultaat; CSV-export. De kolom Result toont de opgeslagen reactie —
     het resultaat van het tool, het antwoord van de agent of de JSON van

@@ -38,7 +38,7 @@ pas de socket docker, pas de données utilisateurs).
 |----------|-----|---------|
 | `GET /health` | tout le monde | `{ok, app:"holai-hub", homes}` — sert aussi de signature du hub pour la découverte côté client |
 | `GET /admin/pubkey` | tout le monde | la clé publique ed25519 du hub (épinglage d'identité) |
-| `POST /admin/homes` | token admin signé par le hub | enregistrer une maison / définir-retourner sa clé d'appairage (seul le hash est stocké) |
+| `POST /admin/homes` | token admin signé par le hub | enregistrer une maison / définir-retourner sa clé d'appairage (seul le hash est stocké ; un tableau optionnel `legacyKeys` garde la clé précédente vivante comme grâce legacy) |
 | `DELETE /admin/homes/:id` | token admin signé par le hub | révoquer l'accès distant d'une maison |
 | WS `/home-session?home=<id>&key=<pairKey>` | le *core de la maison* (sortant du LAN) | enregistrement + présence (heartbeat) ; l'id doit être enregistré par un admin |
 | WS `/tunnel?home=<id>&key=<pairKey>` | un client depuis internet | valide clé + présence, puis ponte vers la session de la maison |
@@ -116,7 +116,10 @@ parle le protocole de trames) :
   Il vit **uniquement dans le QR/chaîne de connexion**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) et sur le
   téléphone — il n'est **jamais envoyé au hub**, qui reste donc hub-blind.
-  Tourner les clés fait tourner `ek` en même temps (nouveau QR à scanner).
+  Tourner la clé de jumelage GARDE `ek` stable (les téléphones scannés
+  il y a longtemps continuent de déchiffrer et se rafraîchissent seuls) ;
+  `ek` n'est régénéré que lors d'une révocation explicite — la coupe dure
+  qui invalide tous les anciens QR.
 - Les **trames** (hReq, hRes, événements push) sont enveloppées en
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   avec **AES-256-GCM**, clé = `ek` directement (32 octets). Chaque trame
@@ -152,7 +155,13 @@ parle le protocole de trames) :
 - **La racine de confiance est le QR/code de connexion.** Il porte la clé
   d'appariement + `ek` — traitez-le comme un mot de passe : qui le tient
   tunnelise. La rotation dans le dashboard frappe une nouvelle clé
-  d'appariement + ek et invalide tous les anciens QR.
+  d'appariement ; la clé PRÉCÉDENTE reste vivante sur le hub comme
+  **clé legacy** (exactement une) : les téléphones munis d'un ancien code —
+  peut-être des mois hors du LAN de la maison — peuvent toujours ouvrir le
+  tunnel (tunnels de téléphones uniquement ; une clé legacy ne peut jamais
+  s'attacher comme session principale de la maison) et aller chercher le
+  code frais elles-mêmes. **Revoke old phones** est la coupe dure : pas de
+  clé legacy, `ek` frais, tous les anciens QR cessent de fonctionner.
 - Résiduel : une CA racine hostile sur un appareil casse la *vérification*
   TLS (la couche E2E tient) ; un hub en `ws://` nu garde le chiffrement E2E
   mais fuit les métadonnées — préférez les domaines TLS.
@@ -168,7 +177,9 @@ parle le protocole de trames) :
   console du VPS), puis en un clic **Enregistrer / obtenir la clé
   d'appairage** (le hub vérifie le token avant que quoi que ce soit soit
   envoyé). L'id de la maison est alloué au premier appairage ; « tourner
-  la clé d'appairage » re-déclenche l'appel signé à tout moment.
+  la clé d'appairage » re-déclenche l'appel signé à tout moment (la clé
+  précédente reste vivante sur le hub comme grâce legacy) ; « Revoke old
+  phones » est la coupe dure (pas de clé legacy, clé E2E fraîche).
 - **Tableau de bord d'administration** : page Accès distant — état, le
   code QR de connexion, identifiants hub, enregistrer/tourner, copier la
   chaîne.

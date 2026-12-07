@@ -121,8 +121,10 @@ class ServerProfile {
   String? color;
   String? token;
 
-  /// Remote access: when [hub] is set, calls ride the tunnel.
-  final String hub;
+  /// Remote access: when [hub] is set, calls ride the tunnel. Mutable: a
+  /// re-pairing may move the hub to a new address — the LAN-based heal
+  /// updates it from the core's fresh connection code.
+  String hub;
 
   /// The instance identity (hub-pairing home id) — the ONE chat-history key
   /// shared by the LAN and hub twins of the same house (mutable: the LAN
@@ -215,7 +217,7 @@ class ChatSession {
 
 /// App-wide state + settings: the server profiles (houses), the active
 /// session, the "play responses / mute" preference and the quick commands.
-class AppController extends ChangeNotifier {
+class AppController extends ChangeNotifier with WidgetsBindingObserver {
   /// Quick-command defaults follow the interface language (t() at read time),
   /// so a fresh install in, e.g., Russian shows Russian button labels.
   static List<String> get _defaultQuickLabels => <String>[
@@ -241,6 +243,7 @@ class AppController extends ChangeNotifier {
   static const _kHouseMig = 'house_key_migration';
   static const _kActiveSession = 'active_session';
   static const _kUiLang = 'ui_lang';
+  static const _kEventCursor = 'event_cursor';
   static const _historyCap = 200;
   static const _sessionCap = 40;
 
@@ -252,6 +255,10 @@ class AppController extends ChangeNotifier {
   Reachability reachability = Reachability.unknown;
   HolaiApi? api;
   Map<String, dynamic>? user;
+
+  /// True while [init] is restoring the saved house (a hub tunnel handshake
+  /// can take seconds) — the UI shows a connecting screen, not setup/login.
+  bool restoring = true;
 
   bool playbackVoice = true;
   List<String> quickLabels = List.unmodifiable(_defaultQuickLabels);
@@ -485,6 +492,10 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    // app resume (background → foreground) re-checks missed events — the
+    // observer lives for the whole app life
+    WidgetsBinding.instance.addObserver(this);
+    await _loadEventCursors();
     // interface language FIRST: everything after may translate defaults
     uiLang = prefs.getString(_kUiLang) ??
         WidgetsBinding.instance.platformDispatcher.locale.languageCode;
@@ -599,7 +610,11 @@ class AppController extends ChangeNotifier {
       active = selected;
       api!.token = selected.token;
       if (selected.viaHub) {
-        // restore the hub tunnel of a remote house after app restart
+        // restore the hub tunnel of a remote house after app restart —
+        // and arm the automatic hub→LAN return: without this the timer
+        // only ever starts from connect() (LAN attaches), so a phone that
+        // came back into the LAN range while riding the hub never switched
+        _ensureLanReturnTimer();
         final tunnel = TunnelTransport(
           hubUrl: selected.hub,
           homeId: selected.home,
@@ -623,6 +638,8 @@ class AppController extends ChangeNotifier {
           // any OTHER failure is transport (out of LAN!) — the token stays so
           // the sweep can lend it to the hub twin for a seamless return
           if (_isAuthReject(e)) {
+            // the server ANSWERED (with a rejection) — the transport is alive
+            reachability = Reachability.alive;
             api!.token = null;
             selected.token = null;
             await _persist();
@@ -630,10 +647,21 @@ class AppController extends ChangeNotifier {
           user = null;
         }
       }
+      if (user != null && (selected.viaHub || api!.tunnel != null)) {
+        // months-away recovery: the tunnel opened with a legacy pair key —
+        // sync the fresh connection code for the NEXT attach right away
+        await _refreshHubCredentials();
+      }
       // while in LAN: make sure the hub twin of this house exists (auto
       // provisioning from the core's remote-access status — no QR scan)
       await _ensureHubTwin();
     }
+    if (user != null) reachability = Reachability.alive;
+    if (user != null) unawaited(catchUpEvents());
+    // an unconfirmed transport stays `unknown`: the connecting screen (or
+    // the login attempt) starts the availability watch, which resolves
+    // unknown → alive/dead and returns the user automatically on recovery
+    restoring = false;
     notifyListeners();
   }
 
@@ -663,28 +691,97 @@ class AppController extends ChangeNotifier {
     final ap = active;
     if (ap == null || ap.viaHub || ap.home.isEmpty) return;
     if (user == null) return;
-    if (profiles.any((p) => p.viaHub && p.home == ap.home)) return;
     try {
       final st = await api!.relayStatus();
       final code = st['code'] as String?;
       if (st['enabled'] != true || code == null || code.isEmpty) return;
       final parsed = ParsedConnect.parse(code);
       if (parsed == null || parsed.homeId != ap.home) return;
-      final twin = ServerProfile(
-          url: parsed.hubUrl,
-          hub: parsed.hubUrl,
-          home: parsed.homeId,
-          hubKey: parsed.key,
-          ek: parsed.ek)
-        ..name = ap.name
-        ..color = ap.color;
-      profiles.add(twin);
-      await _persist();
-      debugPrint('hub twin saved from /relay/status (home ${parsed.homeId})');
+      final existing = profiles
+          .where((p) => p.viaHub && p.home == ap.home)
+          .toList();
+      if (existing.isNotEmpty) {
+        // HEAL: a re-pairing regenerates the pair key + ek, which silently
+        // orphans phones holding the previous connection code. Back in the
+        // LAN the core itself tells us the fresh code — apply it so the QR
+        // really is a scan-once affair.
+        final twin = existing.first;
+        var changed = false;
+        if (parsed.key.isNotEmpty && parsed.key != twin.hubKey) {
+          twin.hubKey = parsed.key;
+          changed = true;
+        }
+        if (parsed.ek.isNotEmpty && parsed.ek != twin.ek) {
+          twin.ek = parsed.ek;
+          changed = true;
+        }
+        if (parsed.hubUrl != twin.hub) {
+          twin.hub = parsed.hubUrl; // the hub may live at a new address
+          changed = true;
+        }
+        if (changed) {
+          await _persist();
+          debugPrint('hub twin healed from /relay/status (rotation picked up)');
+        }
+        return;
+      }
+      await _ensureTwinFallback(parsed, ap);
     } catch (e) {
       // 403 (guest/user role), relay off, transport hiccup — nothing to do
       debugPrint('hub twin provisioning skipped: $e');
     }
+  }
+
+  /// Silent credential sync for hub rides (admin phones, docs/client.md):
+  /// the core tells us its CURRENT connection code over the tunnel — when a
+  /// rotation happened while the phone was away (months out of the LAN), the
+  /// fresh pair key / ek are applied for the NEXT attach. The running
+  /// session keeps its legacy-key transport: the hub honors the previous
+  /// pair key exactly for this recovery path.
+  Future<void> _refreshHubCredentials() async {
+    final ap = active;
+    if (ap == null || !ap.viaHub || api?.tunnel == null) return;
+    try {
+      final st = await api!.relayStatus();
+      final code = st['code'] as String?;
+      if (st['enabled'] != true || code == null || code.isEmpty) return;
+      final parsed = ParsedConnect.parse(code);
+      if (parsed == null || parsed.homeId != ap.home) return;
+      var changed = false;
+      if (parsed.key.isNotEmpty && parsed.key != ap.hubKey) {
+        ap.hubKey = parsed.key;
+        changed = true;
+      }
+      if (parsed.ek.isNotEmpty && parsed.ek != ap.ek) {
+        ap.ek = parsed.ek;
+        changed = true;
+      }
+      if (parsed.hubUrl.isNotEmpty && parsed.hubUrl != ap.hub) {
+        ap.hub = parsed.hubUrl;
+        changed = true;
+      }
+      if (changed) {
+        await _persist();
+        debugPrint('hub credentials refreshed remotely (rotation picked up)');
+      }
+    } catch (e) {
+      // non-admin phone / relay hiccup — nothing to heal remotely
+      debugPrint('hub credential refresh skipped: $e');
+    }
+  }
+
+  Future<void> _ensureTwinFallback(ParsedConnect parsed, ServerProfile ap) async {
+    final twin = ServerProfile(
+        url: parsed.hubUrl,
+        hub: parsed.hubUrl,
+        home: parsed.homeId,
+        hubKey: parsed.key,
+        ek: parsed.ek)
+      ..name = ap.name
+      ..color = ap.color;
+    profiles.add(twin);
+    await _persist();
+    debugPrint('hub twin saved from /relay/status (home ${parsed.homeId})');
   }
 
   /// ONE silent LAN→hub failover: the active LAN house failed at the
@@ -942,13 +1039,17 @@ class AppController extends ChangeNotifier {
   /// Verifies (by signature) and connects to `rawUrl`. The instance joins the
   /// saved houses list as the active one; a previously stored token for this
   /// URL is reused, so returning houses work without re-login (seamless switch).
+  /// One idle-safe watcher for the whole app life (see _maybeReturnToLan) —
+  /// started as soon as a house is actually attached (LAN connect OR a hub
+  /// ride via connectViaHub/startup restore); before that it has nothing to
+  /// watch (and widget tests would leak the timer).
+  void _ensureLanReturnTimer() {
+    if (_lanReturnTimer != null) return;
+    _lanReturnTimer = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_maybeReturnToLan()));
+  }
+
   Future<bool> connect(String rawUrl) async {
-    // one idle-safe watcher for the whole app life (see _maybeReturnToLan) —
-    // only once a house is actually connected; before that it has nothing
-    // to watch (and widget tests would leak the timer)
-    if (_lanReturnTimer == null) {
-      _lanReturnTimer = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_maybeReturnToLan()));
-    }
+    _ensureLanReturnTimer();
     if (_connectingBusy) return false;
     _connectingBusy = true;
     connectingTo = rawUrl;
@@ -1007,7 +1108,9 @@ class AppController extends ChangeNotifier {
       lastError = '';
       reachability = Reachability.alive; // a manual connect is way in too
       await _ensureHubTwin();
+      await _refreshHubCredentials();
       await _persist();
+      unawaited(catchUpEvents()); // missed pushes while away (deep alarms)
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -1039,6 +1142,10 @@ class AppController extends ChangeNotifier {
       return false;
     }
     if (_connectingBusy) return false;
+    // the automatic hub→LAN return must also work for sessions that ride
+    // the hub (a phone that came back into the LAN range while the app was
+    // attached to the hub twin)
+    _ensureLanReturnTimer();
     _connectingBusy = true;
     connectingTo = parsed.hubUrl;
     notifyListeners();
@@ -1072,6 +1179,9 @@ class AppController extends ChangeNotifier {
       // a rebuilt code WITHOUT ek (old saved twin) must not wipe the key
       if (parsed.key.isNotEmpty) profile.hubKey = parsed.key;
       if (parsed.ek.isNotEmpty) profile.ek = parsed.ek;
+      if (parsed.hubUrl.isNotEmpty && parsed.hubUrl != profile.hub) {
+        profile.hub = parsed.hubUrl; // the hub may live at a new address
+      }
       active = profile;
       api = HolaiApi(url, tunnel: tunnel);
       user = null;
@@ -1124,6 +1234,7 @@ class AppController extends ChangeNotifier {
       if (manual) _manualHubUntil = DateTime.now().add(const Duration(minutes: 2));
       _startEvents(profile); // remote: hub push · LAN: events websocket
       await _persist();
+      unawaited(catchUpEvents()); // missed pushes while away (deep alarms)
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -1184,6 +1295,7 @@ class AppController extends ChangeNotifier {
       await _persist();
       if (!(active?.viaHub ?? false) && _lan == null) _startEvents(active);
       await _ensureHubTwin();
+      unawaited(catchUpEvents()); // missed pushes while logged out / offline
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -1232,6 +1344,15 @@ class AppController extends ChangeNotifier {
       lastError = '${t('serviceUnavailable')}\n→ $targetLabel';
       notifyListeners();
       return false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // coming back from the background: Android/iOS suspend sockets, so the
+    // events websocket may have been silently dead — fetch what was missed
+    if (state == AppLifecycleState.resumed) {
+      unawaited(catchUpEvents());
     }
   }
 
@@ -1311,6 +1432,92 @@ class AppController extends ChangeNotifier {
     await prefs.setString(_kActiveUrl, active?.url ?? '');
   }
 
+  // ---------- missed-event catch-up ----------
+
+  /// Per-house cursor (ISO ts of the last seen moderate/alarm event) — the
+  /// catch-up boundary. Server events reach the phone ONLY through a live
+  /// websocket: an app being updated, a backgrounded phone (sockets
+  /// suspended) or a reboot silently misses pushes — this fetches them
+  /// afterwards so a camera detection is never lost (docs/client.md).
+  final Map<String, String> _eventCursors = {};
+  bool _catchUpBusy = false;
+
+  Future<void> _loadEventCursors() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final raw = jsonDecode(prefs.getString(_kEventCursor) ?? '{}');
+      if (raw is Map) {
+        for (final e in raw.entries) {
+          if (e.value is String) _eventCursors[e.key as String] = e.value as String;
+        }
+      }
+    } catch (_) {/* corrupt map — start fresh */}
+  }
+
+  void _persistEventCursors() {
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setString(_kEventCursor, jsonEncode(_eventCursors));
+    });
+  }
+
+  void _advanceEventCursor(String ts) {
+    final house = houseKey;
+    if (house.isEmpty || ts.isEmpty) return;
+    if ((_eventCursors[house] ?? '').compareTo(ts) >= 0) return;
+    _eventCursors[house] = ts;
+    _persistEventCursors();
+  }
+
+  /// Fetches moderate/alarm events missed since the cursor and feeds them
+  /// through the normal event handler: they land as cards in the chat feed.
+  /// STALE ones (older than [freshWindow]) arrive without their priority so
+  /// they do not replay the siren / a two-day-old notification; fresh ones
+  /// notify normally. Runs once per attach/resume, never concurrently.
+  Future<void> catchUpEvents() async {
+    if (_catchUpBusy) return;
+    if (api == null || active == null || user == null) return;
+    if (reachability != Reachability.alive) return;
+    final house = houseKey;
+    if (house.isEmpty) return;
+    _catchUpBusy = true;
+    try {
+      // first attach of a house: start from "yesterday" — enough to recover
+      // an offline stretch without replaying the whole audit history
+      final since = _eventCursors[house] ??
+          DateTime.now().subtract(const Duration(hours: 24)).toUtc().toIso8601String();
+      _eventCursors[house] = since;
+      final missed = await api!.alarmsSince(since);
+      final freshWindow = DateTime.now().subtract(const Duration(minutes: 10));
+      for (final raw in missed) {
+        if (raw is! Map) continue;
+        final ev = Map<String, dynamic>.from(raw);
+        // reconstruct the live event shape: the catch-up feed carries the
+        // original payload (title/body/audioId) packed into `params`
+        final params = ev['params'];
+        if (params is String && params.isNotEmpty) {
+          try {
+            final p = jsonDecode(params);
+            if (p is Map) {
+              for (final k in ['title', 'body', 'audioId', 'by', 'transcript']) {
+                if (p[k] != null && ev[k] == null) ev[k] = p[k];
+              }
+            }
+          } catch (_) {/* text stays the fallback */}
+        }
+        if (ev['type'] != 'notify') continue; // only event cards are replayed
+        final ts = DateTime.tryParse('${ev['ts']}') ?? DateTime.now();
+        _advanceEventCursor('${ev['ts']}');
+        final fresh = ts.isAfter(freshWindow);
+        // stale → priority stripped: a silent card, no siren, no notification
+        _onEvent(fresh ? ev : {...ev, 'priority': null});
+      }
+    } catch (e) {
+      debugPrint('event catch-up failed: $e');
+    } finally {
+      _catchUpBusy = false;
+    }
+  }
+
   // ---------- server push ----------
 
   /// Remote house → receive-only hub listen tunnel; LAN house → events
@@ -1353,6 +1560,10 @@ class AppController extends ChangeNotifier {
   void _onEvent(Map<String, dynamic> e) {
     _serverEvents.add(e);
     final type = e['type'] as String?;
+    // advance the catch-up cursor for everything that carries a server ts —
+    // the boundary must never lag behind a live event
+    final ts = e['ts']?.toString() ?? '';
+    if (ts.isNotEmpty) _advanceEventCursor(ts);
     // AI permission gate (docs/architecture.md): a consent request needs
     // the user's yes — a dialog on the home screen (Allow once / always /
     // deny). Mine, or everything for an admin (the speaker user's asks are

@@ -60,13 +60,23 @@
     }
   }
 
-  /** Register at the hub / rotate the home's pair key (hub-signs, home verifies). */
-  async function pair(rotate: boolean) {
+  /** Register at the hub / rotate the home's pair key (hub-signs, home verifies).
+   *  Rotation keeps the previous pair key alive at the hub (legacy grace):
+   *  phones holding an old scanned code keep working and refresh themselves.
+   *  `revoke` = hard cut: no legacy key, fresh E2E key — every previously
+   *  scanned code stops working (lost/stolen phone), rescans required. */
+  async function pair(rotate: boolean, revoke = false) {
     busy = true;
     try {
-      status = await api.post('/relay/pair', { rotate, enabled: true });
+      status = await api.post('/relay/pair', { rotate, revoke, enabled: true });
       qrDataUrl = status?.code ? await QRCode.toDataURL(status.code, { width: 240 }) : null;
-      toast({ title: rotate ? 'pair key rotated' : 'registered at the hub' });
+      toast({
+        title: revoke
+          ? 'revoked — previously scanned codes no longer work'
+          : rotate
+            ? 'pair key rotated (previous code keeps working)'
+            : 'registered at the hub',
+      });
     } catch (e) {
       toast({ title: e instanceof ApiError ? e.message : 'pairing failed', variant: 'destructive' });
     } finally {
@@ -125,6 +135,17 @@
       <Button size="sm" onclick={save} disabled={busy}>Save</Button>
       <Button size="sm" variant="outline" onclick={() => pair(false)} disabled={busy}>Register / get pair key</Button>
       <Button size="sm" variant="outline" onclick={() => pair(true)} disabled={busy}>Rotate pair key</Button>
+      <Button
+        size="sm"
+        variant="destructive"
+        disabled={busy || !status?.homeId}
+        onclick={() => {
+          if (confirm('Revoke ALL previously scanned connection codes? Every phone must scan again (or visit the home LAN). Use when a phone was lost or stolen.'))
+            pair(true, true);
+        }}
+      >
+        Revoke old phones
+      </Button>
     </div>
     {#if status}
       <p class="text-xs text-muted-foreground">

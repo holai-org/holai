@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — nazwa użytkownika/hasło → JWT; rola decyduje o widocznych
-   ekranach i dostępnych narzędziach.
+   ekranach i dostępnych narzędziach. Wygasła sesja jest obsłużona przy KAŻDYM żądaniu: 401 wylogowuje użytkownika, otwiera ekran logowania i pokazuje planszę „sesja wygasła” — żadna strona nie zostaje w nieskończonym ładowaniu
 2. **Dashboard** — siatka widżetów na układzie 4-kolumnowym (2 na telefonach,
    szerokie widżety dopasowują się do węższej siatki). Nad siatką trzyma się
    na stałe **pasek systemowy** (pulsujące punkty zdrowia rdzenia / STT /
@@ -82,7 +82,7 @@ Login
 10. **Aktualizacje oprogramowania** (admin) — bieżąca wersja, kanał stable/unstable, „sprawdź aktualizacje”, dostępne wydanie z jego notatkami i potwierdzany przepływ **Aktualizuj teraz** (migawka bazy → aktualizator hosta → sprawdzenie zdrowia, żywy postęp) plus **Wycofaj** jednym kliknięciem — aktualizacje wykonuje się tylko tutaj; w trybie ręcznym panel odsyła do dokumentacji. Szczegóły w [deployment.md](deployment.md) → „Aktualizacje oprogramowania i wycofanie”.
 11. **Remote access** — stan tunelu hub, kod QR połączenia (kodowany jako
     `holai://connect?hub=…&home=…&key=…&ek=…`), poświadczenia huba,
-    rejestracja / rotacja klucza par; patrz [hub.md](hub.md).
+    rejestracja / rotacja klucza par; patrz [hub.md](hub.md). Rotacja zachowuje poprzedni klucz par jako gracja legacy — telefony ze starym kodem dalej działają i aktualizują się same; odwołanie („revoke old phones”) to twarde odcięcie, wszystkie stare kody przestają działać.
 12. **Audit log** — filtrowalna tabela: kto, kiedy, które narzędzie, argumenty, wynik;
     eksport CSV. Kolumna Result pokazuje zapisaną odpowiedź — wynik
     narzędzia, odpowiedź agenta albo treść JSON trasy pluginu (pełny

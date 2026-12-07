@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — Nutzername/Passwort → JWT; die Rolle bestimmt die sichtbaren
-   Screens und verfügbaren Tools.
+   Screens und verfügbaren Tools. Eine abgelaufene Sitzung wird bei JEDEM Request behandelt: ein 401 meldet den Benutzer ab, landet auf dem Anmeldebildschirm und zeigt einen „Sitzung abgelaufen“-Hinweis — keine Seite bleibt endlos laden
 2. **Dashboard** — ein Widget-Raster auf einem 4-Spalten-Layout (2 auf
    Handys, breite Widgets passen sich der schmaleren Rasterhöhe an). Über
    dem Raster sitzt fest eine **Systemleiste** (pulsierende Health-Punkte
@@ -84,7 +84,7 @@ Login
 10. **Software-Updates** (Admin) — aktuelle Version, Kanal stable/unstable, „Nach Updates suchen“, das verfügbare Release mit seinen Notizen und der bestätigte **Jetzt aktualisieren**-Ablauf (DB-Schnappschuss → Host-Updater → Gesundheitscheck, Live-Fortschritt) plus **Zurückrollen** mit einem Klick — Aktualisierungen geschehen nur hier; im manuellen Modus verweist die Seite stattdessen auf die Dokumentation. Details in [deployment.md](deployment.md) → „Software-Updates & Rollback“.
 11. **Remote access** — Status des Hub-Tunnels, Verbindungs-QR-Code
     (kodiert als `holai://connect?hub=…&home=…&key=…&ek=…`), Hub-Credentials,
-    Register / Pair-Key rotieren; siehe [hub.md](hub.md).
+    Register / Pair-Key rotieren; siehe [hub.md](hub.md). Die Rotation erhält den vorherigen Paarschlüssel als Legacy-Gnadenfrist — Telefone mit altem Code arbeiten weiter und aktualisieren sich selbst; der Widerruf („Revoke old phones“) ist der harte Schnitt, alle alten Codes funktionieren nicht mehr.
 12. **Audit log** — filterbare Tabelle: wer, wann, welches Tool, Args,
     Ergebnis; CSV-Export. Die Ergebnis-Spalte zeigt die gespeicherte
     Antwort — das Tool-Ergebnis, die Antwort des Agenten oder den

@@ -192,9 +192,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           for (var i = 0; i < _c.profiles.length; i++)
             _ServerTile(
               profile: _c.profiles[i],
-              isActive: _c.profiles[i].viaHub
-                  ? _c.active?.home == _c.profiles[i].home
-                  : _c.active?.url == _c.profiles[i].url,
+              // the row is current when the ACTIVE TRANSPORT matches: LAN
+              // rows by url, hub rows by home id — without the transport
+              // check a LAN house and its hub twin showed BOTH as current
+              // the moment the LAN one was active
+              isActive: (_c.active?.viaHub ?? false) == _c.profiles[i].viaHub &&
+                  (_c.profiles[i].viaHub
+                      ? _c.active?.home == _c.profiles[i].home
+                      : _c.active?.url == _c.profiles[i].url),
               // the switch takes seconds (probe + tunnel handshake + login) —
               // the row shows a spinner and the others wait their turn
               connecting: _c.connectingTo ==

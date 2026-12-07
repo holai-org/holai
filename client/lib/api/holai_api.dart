@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -374,6 +375,17 @@ class HolaiApi {
     return Map<String, dynamic>.from(json as Map);
   }
 
+  /// GET /events/alarms?since=…&deep=1 — moderate/alarm events missed while
+  /// no live listener existed (the app being updated / backgrounded /
+  /// the phone rebooted): the catch-up feed for the home screen.
+  Future<List<dynamic>> alarmsSince(String since) async {
+    final json = await _get(
+        '/events/alarms?since=${Uri.encodeComponent(since)}&deep=1',
+        timeout: const Duration(seconds: 10));
+    final events = (json as Map)['events'];
+    return events is List ? events : const [];
+  }
+
   /// POST /consent/respond — answer a pending AI permission request
   /// (docs/architecture.md "AI permissions & consent"). `always` upgrades
   /// the subject's mode to "always allow" for this user.
@@ -696,7 +708,15 @@ class TunnelPush {
           var msg = jsonDecode(raw as String) as Map<String, dynamic>;
           if (_e2e.enabled) {
             final inner = await _e2e.unwrap(msg);
-            if (inner == null) return;
+            if (inner == null) {
+              // decryption failed = the QR's ek is not the home's current one
+              // (a re-pairing regenerates it) — a SILENT drop here is exactly
+              // what made "no notifications on the hub" undiagnosable; the
+              // twin heals itself from the core once the phone is back in the
+              // home LAN (see AppController._ensureHubTwin)
+              debugPrint('tunnel push: decrypt failed — ek mismatch (heals in LAN / rescan as fallback)');
+              return;
+            }
             msg = inner;
           }
           final event = msg['event'];
@@ -707,8 +727,14 @@ class TunnelPush {
           // malformed frame — ignore; pushes are best-effort
         }
       },
-      onError: (Object _) => _reschedule(),
-      onDone: _reschedule,
+      onError: (Object e) {
+        debugPrint('tunnel push error: $e');
+        _reschedule();
+      },
+      onDone: () {
+        debugPrint('tunnel push socket closed — reconnecting');
+        _reschedule();
+      },
     );
   }
 

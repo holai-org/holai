@@ -14,6 +14,8 @@ export const SESSION_EXPIRED = 'SESSION_EXPIRED';
 async function expireSession() {
   // lazy import — avoids the api ↔ stores module cycle at load time
   const { logout } = await import('./stores');
+  // the login screen explains WHY the user was thrown out (once)
+  try { sessionStorage.setItem('session_expired', '1'); } catch { /* private mode */ }
   logout();
   window.location.hash = '#/';
 }

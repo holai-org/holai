@@ -36,7 +36,7 @@ no user data).
 |----------|-----|---------|
 | `GET /health` | anyone | `{ok, app:"holai-hub", homes}` — also the hub signature for client discovery |
 | `GET /admin/pubkey` | anyone | the hub's ed25519 public key (id pinning) |
-| `POST /admin/homes` | hub-signed admin token | register a home / set-rotate its pair key (only the hash is stored) |
+| `POST /admin/homes` | hub-signed admin token | register a home / set-rotate its pair key (only the hash is stored; an optional `legacyKeys` array keeps the previous key alive as a legacy grace) |
 | `DELETE /admin/homes/:id` | hub-signed admin token | revoke a home's remote access |
 | WS `/home-session?home=<id>&key=<pairKey>` | the *home core* (outbound from the LAN) | register + presence (heartbeat); id must be admin-registered |
 | WS `/tunnel?home=<id>&key=<pairKey>` | a client from the internet | validates key + presence, then bridges to the home session |
@@ -106,8 +106,10 @@ protocol):
   with the pair key at pairing/rotation. It lives **only in the
   QR/connection string**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) and on the phone —
-  it is **never sent to the hub**, so the hub stays hub-blind. Rotating keys
-  rotates `ek` at the same time (new QR to scan).
+  it is **never sent to the hub**, so the hub stays hub-blind. Rotating the
+  pair key keeps `ek` STABLE (phones scanned long ago keep decrypting and
+  refresh themselves); `ek` is regenerated only on an explicit revoke —
+  the hard cut that invalidates every old QR.
 - **Frames** (hReq, hRes, push events) are wrapped as
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   with **AES-256-GCM**, key = `ek` directly (32 bytes). Every frame gets a
@@ -138,8 +140,12 @@ protocol):
   and interrupted requests fail honestly on the client.
 - **Root of trust is the QR/connection code.** It carries the pair key +
   `ek` — treat it like a password: anyone holding it can tunnel in.
-  Rotating in the dashboard mints a fresh pair key + ek and invalidates
-  every old QR.
+  Rotating in the dashboard mints a fresh pair key; the PREVIOUS key stays
+  alive at the hub as a **legacy key** (exactly one): phones holding an old
+  code — possibly months away from the home LAN — can still open the
+  tunnel (phone tunnels only; a legacy key can never attach as the home's
+  main session) and fetch the fresh code themselves. **Revoke old phones**
+  is the hard cut: no legacy key, fresh `ek`, every old QR stops working.
 - Residual: a hostile root CA on a device breaks TLS *verification* (the
   E2E layer still holds); a plain `ws://` hub still keeps E2E encryption
   but leaks metadata — prefer TLS domains.
@@ -154,7 +160,9 @@ protocol):
   (pasted once per hub from the VPS console), then one-click
   **Register / get pair key** (the hub verifies the token before anything is
   sent). The home id is allocated at first pairing; "Rotate pair key"
-  re-fires the signed call at any time.
+  re-fires the signed call at any time (the previous key stays alive at
+  the hub as a legacy grace); "Revoke old phones" is the hard cut
+  (no legacy key, fresh E2E key).
 - **Admin dashboard**: Remote access page — status, the connection QR code,
   hub credentials, register/rotate, copy string.
 - **Flutter client** ([client.md](client.md)): settings screen gains a

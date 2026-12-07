@@ -50,9 +50,13 @@ module.exports = function eventRoutes({ eventPriorities }) {
 
   /** moderate/alarm events since an ISO timestamp — polled by the speaker
    *  bridge and other thin clients; any authenticated user may read it (it
-   *  is the same content the events websocket pushes) */
+   *  is the same content the events websocket pushes). `deep=1` adds the
+   *  persistent audit history: the websocket only reaches a LIVE listener,
+   *  a phone being updated or backgrounded misses pushes and must fetch
+   *  them afterwards (the recent ring churns within minutes). */
   router.get('/alarms', (req, res) => {
-    res.json({ now: new Date().toISOString(), events: eventPriorities.alarmsSince(req.query.since) });
+    const deep = req.query.deep === '1' || req.query.deep === 'true';
+    res.json({ now: new Date().toISOString(), events: eventPriorities.alarmsSince(req.query.since, { deep }) });
   });
 
   return router;

@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — identifiant/mot de passe → JWT ; le rôle détermine les
-   écrans visibles et les tools disponibles.
+   écrans visibles et les tools disponibles. Une session expirée est gérée sur N'IMPORTE QUELLE requête : un 401 déconnecte l'utilisateur, atterrit sur l'écran de connexion et affiche un avis « session expirée » — aucune page ne reste en chargement infini
 2. **Dashboard** — une grille de widgets sur une disposition à 4 colonnes
    (2 sur mobile, les widgets larges s'ajustent à la trame plus étroite).
    Une **barre système** fixe surmonte la grille (points de santé pulsants
@@ -90,7 +90,7 @@ Login
 11. **Remote access** — état du tunnel hub, code QR de connexion (encodé
     `holai://connect?hub=…&home=…&key=…&ek=…`), identifiants hub,
     enregistrement / rotation de la clé d'appairage ; voir
-    [hub.md](hub.md).
+    [hub.md](hub.md). La rotation garde la clé de jumelage précédente vivante comme grâce legacy — les téléphones munis d'un ancien code continuent de fonctionner et se rafraîchissent seuls ; la révocation (« revoke old phones ») est la coupe dure, tous les anciens codes cessent de fonctionner.
 12. **Audit log** — table filtrable : qui, quand, quel tool, args,
     résultat ; export CSV. La colonne Result montre la réponse
     enregistrée — le résultat du tool, la réponse de l'agent ou le corps

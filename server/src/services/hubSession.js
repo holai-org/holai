@@ -88,7 +88,7 @@ class HubSession {
    * Step 2: register/rotate (POST /admin/homes with the Bearer admin token);
    *         the generated pair key never leaves the pairing body over TLS.
    */
-  async pair({ rotate = false } = {}) {
+  async pair({ rotate = false, revoke = false } = {}) {
     const c = this.config();
     if (!c.hubUrl) throw Object.assign(new Error('hub URL required'), { status: 400 });
     if (!c.hubPubKey && !c.adminToken) {
@@ -117,14 +117,24 @@ class HubSession {
 
     // 2) create or rotate on the hub (admin-signed)
     // rotate=true, or no key stored yet (first pairing) — generate pair key;
-    // `ek` (E2E, hub-blind) is always (re)generated in the same breath
+    // Rotation semantics (scan-once phones, docs/hub.md): the pair key
+    // rotates, but the PREVIOUS key stays alive at the hub as a legacy key —
+    // a phone that scanned the old code (possibly months away from the home
+    // LAN) can still open the tunnel and fetch the fresh code itself. The
+    // E2E key `ek` stays STABLE across rotations: regenerating it would
+    // orphan exactly those phones mid-recovery. A hard cut (stolen phone,
+    // "revoke") = rotate with revoke=true: no legacy key, fresh ek — every
+    // old code stops working and phones must rescan / visit the LAN.
+    const oldKey = c.key;
     const key = rotate || !c.key ? crypto.randomBytes(12).toString('base64url') : c.key;
-    const ek = rotate || !c.ek ? crypto.randomBytes(32).toString('base64url') : c.ek;
+    const ek = !c.ek || revoke ? crypto.randomBytes(32).toString('base64url') : c.ek;
     const homeId = c.homeId || crypto.randomBytes(4).toString('hex');
+    const body = { homeId, key };
+    if (rotate && !revoke && oldKey && oldKey !== key) body.legacyKeys = [oldKey];
     const res = await fetch(`${base}/admin/homes`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `HolaiAdmin ${c.adminToken}` },
-      body: JSON.stringify({ homeId, key }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     });
     const out = await res.json().catch(() => ({}));

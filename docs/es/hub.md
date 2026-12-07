@@ -38,7 +38,7 @@ socket de docker, sin datos de usuario).
 |----------|-----|---------|
 | `GET /health` | cualquiera | `{ok, app:"holai-hub", homes}` — también la firma del hub para el descubrimiento del cliente |
 | `GET /admin/pubkey` | cualquiera | la clave pública ed25519 del hub (fijado del id) |
-| `POST /admin/homes` | token de admin firmado por el hub | registrar un hogar / fijar-rotar su clave de emparejamiento (solo se guarda el hash) |
+| `POST /admin/homes` | token de admin firmado por el hub | registrar un hogar / fijar-rotar su clave de emparejamiento (solo se guarda el hash; un array opcional `legacyKeys` mantiene viva la clave anterior como gracia legacy) |
 | `DELETE /admin/homes/:id` | token de admin firmado por el hub | revocar el acceso remoto de un hogar |
 | WS `/home-session?home=<id>&key=<pairKey>` | el *core del hogar* (saliente desde la LAN) | registro + presencia (heartbeat); el id debe estar registrado por el admin |
 | WS `/tunnel?home=<id>&key=<pairKey>` | un cliente desde internet | valida clave + presencia, luego hace de puente con la sesión del hogar |
@@ -114,8 +114,11 @@ que hable el protocolo de tramas):
   la pair key al emparejar/rotar. Vive **solo en la cadena
   QR/conexión**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) y en el teléfono —
-  **nunca se envía al hub**, de modo que el hub se queda ciego. Rotar las
-  claves rota `ek` al mismo tiempo (QR nuevo que escanear).
+  **nunca se envía al hub**, de modo que el hub se queda ciego. Rotar la
+  clave de emparejamiento MANTIENE `ek` estable (los teléfonos escaneados
+  hace mucho siguen descifrando y se actualizan solos); `ek` se vuelve a
+  generar solo en una revocación explícita — el corte duro que invalida
+  todos los QR antiguos.
 - **Las tramas** (hReq, hRes, eventos push) se envuelven como
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   con **AES-256-GCM**, clave = `ek` directamente (32 bytes). Cada trama
@@ -149,8 +152,14 @@ que hable el protocolo de tramas):
   peticiones interrumpidas fallan honestamente en el cliente.
 - **La raíz de confianza es el QR/código de conexión.** Lleva la clave de
   emparejamiento + `ek` — trátalo como una contraseña: quien lo tenga
-  tunela. La rotación en el dashboard acuña una clave de emparejamiento + ek
-  nuevas e invalida todos los QR antiguos.
+  tunela. La rotación en el dashboard acuña una clave de emparejamiento
+  fresca; la clave ANTERIOR sigue viva en el hub como **clave legacy**
+  (exactamente una): teléfonos con un código antiguo — quizá meses fuera
+  de la LAN de casa — todavía pueden abrir el túnel (solo túneles de
+  teléfono; una clave legacy jamás puede adjuntarse como sesión principal
+  del hogar) y buscarse el código fresco ellas mismas. **Revoke old
+  phones** es el corte duro: sin clave legacy, `ek` fresco, todos los QR
+  antiguos dejan de funcionar.
 - Residual: una CA raíz hostil en un dispositivo rompe la *verificación* TLS
   (la capa E2E aguanta); un hub en `ws://` pelado conserva el cifrado E2E
   pero filtra metadatos — prefiere dominios TLS.
@@ -166,7 +175,9 @@ que hable el protocolo de tramas):
   consola del VPS), luego con un clic **Register / get pair key** (el hub
   verifica el token antes de enviar nada). El id del hogar se asigna en el
   primer emparejamiento; "Rotate pair key" vuelve a lanzar la llamada
-  firmada en cualquier momento.
+  firmada en cualquier momento (la clave anterior sigue viva en el hub
+  como gracia legacy); "Revoke old phones" es el corte duro (sin clave
+  legacy, clave E2E fresca).
 - **Panel de administración**: página Remote access — estado, el código QR
   de conexión, credenciales del hub, registrar/rotar, copiar cadena.
 - **Cliente Flutter** ([client.md](client.md)): la pantalla de ajustes gana

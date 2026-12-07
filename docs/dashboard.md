@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — username/password → JWT; role determines visible screens and
-   available tools.
+   available tools. An expired session is handled on ANY request: a 401 signs the user out, lands on the login screen and shows a "session has expired" notice — no page is left spinning.
 2. **Dashboard** — a widget grid on a 4-column layout (2 on phones, wide
    widgets clamp to the narrower row height scheme). A fixed **system bar**
    sits on top of the grid (pulsing core / STT / TTS health dots — the pulse
@@ -85,7 +85,10 @@ Login
     "Software updates & rollback".
 11. **Remote access** — status of the hub tunnel, connection QR code
     (encoded as `holai://connect?hub=…&home=…&key=…&ek=…`), hub credentials,
-    register / rotate pair key; see [hub.md](hub.md).
+    register / rotate pair key / revoke old phones (rotate keeps the
+    previous pair key alive as a legacy grace — phones holding an old code
+    keep working and refresh themselves; revoke is the hard cut, every old
+    code stops working); see [hub.md](hub.md).
 12. **Audit log** — filterable table: who, when, which tool, args, result;
     CSV export. A checkbox above the tool field switches it between "search
     tool" and "exclude tool" (tick = show only, untick = hide that tool).

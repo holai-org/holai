@@ -104,13 +104,27 @@ for (const [id, h] of Object.entries(store.homes || {})) {
   if (!ID_OK.test(id)) delete store.homes[id];
 }
 
-/** homeId -> { keyHash, main: WebSocket|null, pending: Map<tp, clientWs>, listeners: Set<WebSocket> } (sockets transient) */
+/** homeId -> { keyHash, legacy: [keyHash], main, pending, listeners } (sockets transient).
+ *  `legacy` holds the PREVIOUS pair key's hash after a rotation: phones that
+ *  scanned the old connection code (possibly months ago, out of the home LAN)
+ *  can still open the tunnel and fetch the fresh code themselves. */
 const homes = new Map();
 for (const id of Object.keys(store.homes)) {
-  homes.set(id, { keyHash: store.homes[id].keyHash, main: null, pending: new Map(), listeners: new Set() });
+  homes.set(id, {
+    keyHash: store.homes[id].keyHash,
+    legacy: Array.isArray(store.homes[id].legacy) ? store.homes[id].legacy : [],
+    main: null,
+    pending: new Map(),
+    listeners: new Set(),
+  });
 }
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+/** The presented pair key matches the current OR the legacy registration. */
+const keyOk = (home, key) =>
+  home.keyHash === sha256(key) ||
+  (home.legacy || []).includes(sha256(key));
 
 /** homes registered through the public (self-service) endpoint — quota basis. */
 const publicUsed = () => Object.values(store.homes).filter((h) => h.public).length;
@@ -234,12 +248,24 @@ const server = http.createServer((req, res) => {
           }
           const isNew = !store.homes[id];
           const keyHash = sha256(String(payload.key));
-          store.homes[id] = { keyHash, createdAt: store.homes[id]?.createdAt || new Date().toISOString() };
+          // legacy grace: the home may hand over the PREVIOUS pair key so
+          // phones holding it (scanned long ago, away from the LAN) keep
+          // tunnel access and can fetch the fresh code themselves
+          const legacyKeys = (Array.isArray(payload.legacyKeys) ? payload.legacyKeys : [])
+            .map((k) => sha256(String(k)))
+            .filter((h) => h !== keyHash)
+            .slice(-1); // at most the immediately-previous key stays alive
+          store.homes[id] = {
+            keyHash,
+            legacy: legacyKeys,
+            createdAt: store.homes[id]?.createdAt || new Date().toISOString(),
+          };
           const live = homes.get(id);
           if (live) {
             live.keyHash = keyHash; // rotate: next attach must present the new key
+            live.legacy = legacyKeys;
           } else {
-            homes.set(id, { keyHash, main: null, pending: new Map(), listeners: new Set() });
+            homes.set(id, { keyHash, legacy: legacyKeys, main: null, pending: new Map(), listeners: new Set() });
           }
           persist();
           console.log(`[hub] admin ${isNew ? 'registered' : 'rotated'} home ${id} (from ${ip})`);
@@ -289,7 +315,7 @@ server.on('upgrade', (req, socket) => {
   if (!deny && route === '/tunnel') {
     const key = String(u.searchParams.get('key') || '');
     deny = !home.keyHash
-      || sha256(key) !== home.keyHash
+      || !keyOk(home, key)
       || !(home.main && home.main.readyState === 1);
   }
   if (deny) {
@@ -343,8 +369,9 @@ wss.on('connection', (ws, req) => {
   }
 
   if (route === '/tunnel') {
-    // internet client: key must equal the home's key, home must be attached
-    if (!home.keyHash || sha256(key) !== home.keyHash) { ws.close(4401, 'wrong key'); return; }
+    // internet client: key must equal the home's (current or legacy) key,
+    // home must be attached
+    if (!home.keyHash || !keyOk(home, key)) { ws.close(4401, 'wrong key'); return; }
     if (!home.main || home.main.readyState !== 1) { ws.close(4500, 'home not connected'); return; }
 
     // listen mode: receive-only server→client push (chat/media/notify)
@@ -368,8 +395,10 @@ wss.on('connection', (ws, req) => {
     return;
   }
 
-  // main session (presence) — id is registered, key must match (rotation is
-  // an ADMIN operation against /admin/homes, not a socket handshake, so a key
+  // main session (presence) — id is registered, key must match the CURRENT
+  // registration exactly: the legacy grace is for phone tunnels only, a
+  // legacy key must never let a client impersonate the home (rotation is an
+  // ADMIN operation against /admin/homes, not a socket handshake, so a key
   // can never be swapped by whoever connects first).
   if (home.keyHash && sha256(key) !== home.keyHash) {
     console.log(`[hub] main-attach key mismatch for ${homeId} from ${ip}`);

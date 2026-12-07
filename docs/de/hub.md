@@ -35,7 +35,7 @@ kein Docker-Socket, keine Nutzerdaten).
 |----------|-----|---------|
 | `GET /health` | jeder | `{ok, app:"holai-hub", homes}` — auch die Hub-Signatur für die Client-Discovery |
 | `GET /admin/pubkey` | jeder | der ed25519-public key des Hubs (ID-Pinning) |
-| `POST /admin/homes` | hub-signierter Admin-Token | ein Home registrieren / seinen Pair-Key setzen und rotieren (nur der Hash wird gespeichert) |
+| `POST /admin/homes` | hub-signierter Admin-Token | ein Home registrieren / seinen Pair-Key setzen und rotieren (nur der Hash wird gespeichert; ein optionales `legacyKeys`-Array hält den vorherigen Schlüssel als Legacy-Gnadenfrist lebendig) |
 | `DELETE /admin/homes/:id` | hub-signierter Admin-Token | den Fernzugriff eines Homes widerrufen |
 | WS `/home-session?home=<id>&key=<pairKey>` | der *Home-Core* (outbound aus dem LAN) | Registrierung + Anwesenheit (Heartbeat); die ID muss admin-registriert sein |
 | WS `/tunnel?home=<id>&key=<pairKey>` | ein Client aus dem Internet | validiert Key + Anwesenheit, baut dann die Brücke zur Home-Session |
@@ -110,7 +110,10 @@ Speaker — alles, was das Frame-Protokoll spricht):
   Verbindungs-String**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) und auf dem
   Telefon — es geht **niemals an den Hub**, sodass der Hub hub-blind bleibt.
-  Key-Rotation rotiert `ek` gleichzeitig (neuer QR zum Scannen).
+  Die Paar-Schlüssel-Rotation hält `ek` STABIL (lange zuvor gescannte
+  Telefone entschlüsseln weiter und aktualisieren sich selbst); `ek` wird
+  nur bei einer expliziten Sperrung neu erzeugt — dem harten Schnitt, der
+  alle alten QR ungültig macht.
 - **Frames** (hReq, hRes, Push-Events) werden gehüllt als
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   mit **AES-256-GCM**, Key = `ek` direkt (32 Bytes). Jeder Frame bekommt
@@ -144,7 +147,13 @@ Speaker — alles, was das Frame-Protokoll spricht):
 - **Die Vertrauenswurzel ist der QR/Verbindungscode.** Er trägt den
   Paar-Schlüssel + `ek` — behandle ihn wie ein Passwort: wer ihn hat,
   tunnelisiert. Die Rotation im Dashboard schlägt einen frischen
-  Paar-Schlüssel + ek und macht alle alten QR ungültig.
+  Paar-Schlüssel; der VORHERIGE Schlüssel bleibt am Hub als
+  **Legacy-Schlüssel** lebendig (genau einer): Telefone mit altem Code —
+  womöglich monatelang außerhalb des Heim-LAN — können den Tunnel weiter
+  öffnen (nur Telefon-Tunnel; ein Legacy-Schlüssel kann sich niemals als
+  Haupt-Session des Homes anhängen) und sich den frischen Code selbst
+  holen. **Revoke old phones** ist der harte Schnitt: kein Legacy-Schlüssel,
+  frisches `ek`, alle alten QR funktionieren nicht mehr.
 - Residuell: eine feindliche Root-CA auf einem Gerät bricht die
   TLS-*Verifizierung* (die E2E-Schicht hält); ein nackter `ws://`-Hub behält
   die E2E-Verschlüsselung, leckt aber Metadaten — bevorzuge TLS-Domänen.
@@ -159,7 +168,10 @@ Speaker — alles, was das Frame-Protokoll spricht):
   (einmal pro Hub aus der VPS-Konsole eingefügt), dann mit einem Klick
   **Register / get pair key** (der Hub verifiziert den Token, bevor etwas
   gesendet wird). Die Home-ID wird beim ersten Pairing zugeteilt;
-  „Rotate pair key" feuert den signierten Aufruf jederzeit erneut.
+  „Rotate pair key" feuert den signierten Aufruf jederzeit erneut (der
+  vorherige Schlüssel bleibt am Hub als Legacy-Gnadenfrist lebendig);
+  „Revoke old phones" ist der harte Schnitt (kein Legacy-Schlüssel, frischer
+  E2E-Schlüssel).
 - **Admin-Dashboard**: Remote-access-Seite — Status, der Verbindungs-QR-Code,
   Hub-Credentials, register/rotate, String kopieren.
 - **Flutter-Client** ([client.md](client.md)): Der Settings-Screen bekommt

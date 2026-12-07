@@ -90,6 +90,28 @@ const publish = ep.wrapPublish((type, payload) => ({
   const sc = ep.recent.find((r) => r.type === 'notify' && r.params?.includes('gate'));
   check('ring keeps real source field', sc?.source === 'cameras', sc);
 
+  // deep catch-up: the persistent audit answers for events the ring has
+  // already churned away (a phone offline for days) — merged, deduped,
+  // ts-sorted; the 7-day floor keeps a fresh install from replaying a month
+  const auditRows = [
+    { ts: '2026-12-04T16:07:33.429Z', tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'car detected' } },
+    { ts: '2026-12-05T16:07:04.261Z', tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'person detected' } },
+    { ts: '2026-12-05T16:00:00.000Z', tool: 'events', args: { priority: 'normal', type: 'notify', message: 'normal noise' } },
+    { ts: '2020-01-01T00:00:00.000Z', tool: 'events', args: { priority: 'alarm', type: 'notify', message: 'ancient alarm (below the 7-day floor)' } },
+  ];
+  // mimics AuditLog.query: tool + ts >= from
+  const oldAudit = { query: ({ tool, from }) => auditRows.filter((r) => r.tool === tool && r.ts >= String(from || '')) };
+  const epDeep = new EventPriorities({ audit: oldAudit });
+  const deep = epDeep.alarmsSince('2026-12-04T00:00:00Z', { deep: true });
+  check('deep: audit rows merged + sorted',
+    deep.length === 2 && deep[0].text === 'car detected' && deep[1].text === 'person detected', deep);
+  check('deep: normal rows dropped', deep.every((r) => r.priority !== 'normal'), deep);
+  const deepAll = epDeep.alarmsSince('', { deep: true });
+  check('deep: 7-day floor clamps an empty since (no ancient replay)',
+    deepAll.length === 2 && deepAll.every((r) => r.ts > '2020-01-02'), deepAll);
+  const shallowOnly = epDeep.alarmsSince('2026-12-04T00:00:00Z');
+  check('shallow (speaker view) ignores the audit', shallowOnly.length === 0, shallowOnly);
+
   console.log(failures ? `\n${failures} FAILURES` : '\nall event-priority tests passed');
   process.exit(failures ? 1 : 0);
 })();

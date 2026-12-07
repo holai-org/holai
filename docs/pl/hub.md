@@ -36,7 +36,7 @@ bez danych użytkowników).
 |----------|-----|---------|
 | `GET /health` | każdy | `{ok, app:"holai-hub", homes}` — także sygnatura huba do wykrywania przez klienta |
 | `GET /admin/pubkey` | każdy | klucz publiczny ed25519 huba (przypinanie id) |
-| `POST /admin/homes` | hub-podpisany token admina | rejestracja domu / ustawienie-rotacja jego klucza par (przechowywany jest tylko skrót) |
+| `POST /admin/homes` | hub-podpisany token admina | rejestracja domu / ustawienie-rotacja jego klucza par (przechowywany jest tylko skrót; opcjonalna tablica `legacyKeys` zostawia poprzedni klucz żywy jako gracja legacy) |
 | `DELETE /admin/homes/:id` | hub-podpisany token admina | odwołanie zdalnego dostępu domu |
 | WS `/home-session?home=<id>&key=<pairKey>` | *rdzeń domu* (wychodząco z LAN) | rejestracja + obecność (heartbeat); id musi być admin-rejestrowany |
 | WS `/tunnel?home=<id>&key=<pairKey>` | klient z internetu | waliduje klucz + obecność, po czym mostkuje do sesji domu |
@@ -106,8 +106,10 @@ między rdzeniem domu a dowolnym zdalnym klientem
   z kluczem par przy parowaniu/rotacji. Żyje **wyłącznie w
   ciągu QR/połączenia**
   (`holai://connect?hub=…&home=…&key=<pairKey>&ek=<ek>`) i na telefonie —
-  jest **nigdy wysyłany do huba**, więc hub pozostaje hub-blind. Rotacja kluczy
-  rotuje `ek` w tym samym czasie (nowy QR do zeskanowania).
+  jest **nigdy wysyłany do huba**, więc hub pozostaje hub-blind. Rotacja
+  klucza par ZACHOWUJE `ek` stabilny (telefony zeskanowane dawno temu dalej
+  deszyfrują i aktualizują się same); `ek` generuje się od nowa tylko przy
+  jawnej rewokacji — twardym odcięciu, które unieważnia wszystkie stare QR.
 - **Ramki** (hReq, hRes, zdarzenia push) są owijane jako
   `{"c":"enc","v":1,"n":<12B nonce b64url>,"ct":<ciphertext‖GCM-tag b64url>}`
   z **AES-256-GCM**, klucz = wprost `ek` (32 bajty). Każda ramka dostaje
@@ -139,7 +141,13 @@ między rdzeniem domu a dowolnym zdalnym klientem
   zapytania uczciwie padają po stronie klienta.
 - **Korzeniem zaufania jest QR/kod połączenia.** Niesie klucz parowania +
   `ek` — traktuj go jak hasło: kto go trzyma, tunneluje. Rotacja w panelu
-  bije świeży klucz parowania + ek i unieważnia wszystkie stare QR.
+  bije świeży klucz parowania; POPIOCHEDNY klucz pozostaje żywy na hubie
+  jako **klucz legacy** (dokładnie jeden): telefony ze starym kodem —
+  być może miesiące poza domową LAN — wciąż mogą otworzyć tunel (tylko
+  tunele telefonów; klucz legacy nigdy nie może podpiąć się jako główna
+  sesja domu) i same pobrać świeży kod. **Revoke old phones** to twarde
+  odcięcie: bez klucza legacy, świeży `ek`, wszystkie stare QR przestają
+  działać.
 - Reszta: wrogi główny CA na urządzeniu łamie *weryfikację* TLS (warstwa E2E
   trzyma); goły hub `ws://` zachowuje szyfrowanie E2E, ale rzuca metadanymi —
   preferuj domeny TLS.
@@ -154,7 +162,9 @@ między rdzeniem domu a dowolnym zdalnym klientem
   (wklejany raz per hub z konsoli VPS), po czym jedno kliknięcie
   **Register / get pair key** (hub weryfikuje token, zanim cokolwiek
   zostanie wysłane). Id domu jest przydzielany przy pierwszym parowaniu; „Rotate pair key”
-  ponownie odpala podpisane wywołanie w dowolnym momencie.
+  ponownie odpala podpisane wywołanie w dowolnym momencie (poprzedni klucz
+  pozostaje żywy na hubie jako gracja legacy); „Revoke old phones” to
+  twarde odcięcie (bez klucza legacy, świeży klucz E2E).
 - **Panel administratora**: strona Remote access — stan, kod QR połączenia,
   poświadczenia huba, rejestracja/rotacja, kopiowanie ciągu.
 - **Klient Flutter** ([client.md](client.md)): ekran ustawień dostaje opcję

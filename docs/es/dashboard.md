@@ -20,7 +20,7 @@ Login
 ```
 
 1. **Login** — usuario/contraseña → JWT; el rol determina las pantallas
-   visibles y los tools disponibles.
+   visibles y los tools disponibles. Una sesión caducada se gestiona en CUALQUIER petición: un 401 cierra la sesión del usuario, aterriza en la pantalla de inicio y muestra un aviso de «sesión caducada» — ninguna página se queda cargando sin fin
 2. **Dashboard** — una cuadrícula de widgets sobre una disposición de 4
    columnas (2 en móviles, los widgets anchos se ajustan a la retícula más
    estrecha). Encima de la cuadrícula queda fija una **barra de sistema**
@@ -88,7 +88,7 @@ Login
 11. **Remote access** — estado del túnel del hub, código QR de conexión
     (codificado como `holai://connect?hub=…&home=…&key=…&ek=…`),
     credenciales del hub, registrar / rotar la clave de emparejamiento; ver
-    [hub.md](hub.md).
+    [hub.md](hub.md). La rotación mantiene viva la clave de emparejamiento anterior como gracia legacy — los teléfonos con un código antiguo siguen funcionando y se actualizan solos; la revocación («revoke old phones») es el corte duro, todos los códigos antiguos dejan de funcionar.
 12. **Audit log** — tabla filtrable: quién, cuándo, qué tool, args,
     resultado; exportación CSV. La columna Result muestra la respuesta
     guardada — el resultado del tool, la respuesta del agente o el JSON

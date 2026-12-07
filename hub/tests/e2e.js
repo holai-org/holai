@@ -152,18 +152,38 @@ function tryTunnel(homeId, key, timeoutMs = 4000) {
   const st2 = await coreStatus(H);
   console.log('6. hub restarted → session persisted (hub.json) + home auto-re-attached ✓');
 
-  // ---- 7. rotate at the hub via admin token: old pair key dies ----
+  // ---- 7. rotate at the hub via admin token: legacy grace + fresh primary ----
   const rot = await core('/relay/pair', 'POST', { rotate: true }, H);
   if (rot.key === st.key) throw new Error('rotate produced the same key');
-  const oldKey = await tryTunnel(st.homeId, st.key);
-  if (oldKey.ok || (oldKey.code !== 4401 && oldKey.code !== 401)) throw new Error(`old key still accepted after rotate: ${JSON.stringify(oldKey)}`);
+  // legacy grace: a phone holding the PREVIOUS code (months away from the
+  // home LAN) still opens the tunnel and can fetch the fresh code itself
+  const legacyKey = await tryTunnel(st.homeId, st.key);
+  if (!legacyKey.ok) throw new Error(`previous key rejected after rotate (legacy grace broken): ${JSON.stringify(legacyKey)}`);
+  legacyKey.ws.close();
   const newKey = await tryTunnel(st.homeId, rot.key);
   if (!newKey.ok) throw new Error('new key rejected after rotate');
-  console.log('7. rotated pair key: old rejected 4401, new works ✓');
+  newKey.ws.close();
+  console.log('7. rotated pair key: previous key accepted (legacy grace), new key works ✓');
+
+  // ---- 7b. revoke = hard cut: legacy key dies, ek regenerates ----
+  const codeBefore = (await core('/relay/status', 'GET', null, H)).code;
+  const ekBefore = String(codeBefore || '').match(/ek=([^&]+)/)?.[1];
+  const rev = await core('/relay/pair', 'POST', { rotate: true, revoke: true }, H);
+  if (!rev.key || rev.key === rot.key) throw new Error('revoke must mint a fresh pair key');
+  const revokedOld = await tryTunnel(st.homeId, st.key);
+  if (revokedOld.ok) throw new Error('legacy key still accepted after revoke');
+  const revokedPrev = await tryTunnel(st.homeId, rot.key);
+  if (revokedPrev.ok) throw new Error('primary key still accepted after revoke');
+  const codeAfter = (await core('/relay/status', 'GET', null, H)).code;
+  const ekAfter = String(codeAfter || '').match(/ek=([^&]+)/)?.[1];
+  if (!ekAfter || ekAfter === ekBefore) throw new Error('revoke must regenerate the E2E key');
+  console.log('7b. revoked: both old keys rejected, ek regenerated ✓');
+  await coreStatus(H); // revoke restarted the home session — wait for re-attach
 
   // ---- 8. push: server-initiated events reach a listening client ----
   // E2E frame codec — the same AES-256-GCM the Flutter client runs;
-  // ek right out of the FRESH connection code (rotate regenerates ek!).
+  // ek right out of the FRESH connection code (revoke regenerates ek,
+  // rotate keeps it stable so scan-once phones keep decrypting).
   const stNow = await core('/relay/status', 'GET', null, H);
   const codecSource = stNow.code;
   const ekRaw = String(codecSource || '').match(/ek=([^&]+)/)?.[1] || '';
@@ -185,7 +205,7 @@ function tryTunnel(homeId, key, timeoutMs = 4000) {
 
   // ---- 8. push: server-initiated events reach a listening client ----
   const listen = await new Promise((resolve) => {
-    const ws = new WebSocket(`ws://localhost:8091/tunnel?home=${encodeURIComponent(st.homeId)}&key=${encodeURIComponent(rot.key)}&listen=1`);
+    const ws = new WebSocket(`ws://localhost:8091/tunnel?home=${encodeURIComponent(st.homeId)}&key=${encodeURIComponent(rev.key)}&listen=1`);
     const finish = (r) => { resolve(r); };
     ws.on('open', () => finish({ ok: true, ws }));
     ws.on('unexpected-response', (req, res) => finish({ ok: false, code: res.statusCode }));
@@ -226,7 +246,7 @@ function tryTunnel(homeId, key, timeoutMs = 4000) {
     }
     return true;
   };
-  const eT = await tryTunnel(st.homeId, rot.key);
+  const eT = await tryTunnel(st.homeId, rev.key);
   if (!eT.ok) throw new Error('e2e request tunnel rejected');
   let heloOk = false, hResInner = null;
   eT.ws.on('message', (m) => {
@@ -246,7 +266,7 @@ function tryTunnel(homeId, key, timeoutMs = 4000) {
 
   // encrypted pushes to a listening client
   const lT = await new Promise((resolve) => {
-    const ws = new WebSocket(`ws://localhost:8091/tunnel?home=${encodeURIComponent(st.homeId)}&key=${encodeURIComponent(rot.key)}&listen=1`);
+    const ws = new WebSocket(`ws://localhost:8091/tunnel?home=${encodeURIComponent(st.homeId)}&key=${encodeURIComponent(rev.key)}&listen=1`);
     ws.on('open', () => resolve({ ok: true, ws }));
     ws.on('unexpected-response', (req, res) => resolve({ ok: false, code: res.statusCode }));
     ws.on('error', (e) => resolve({ ok: false, reason: e.message }));

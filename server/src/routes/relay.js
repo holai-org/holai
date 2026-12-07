@@ -26,10 +26,16 @@ module.exports = function relayRoutes({ hubSession }) {
     }));
   }));
 
-  /** Register/rotate at the hub using the stored hub-signed admin token. */
+  /** Register/rotate at the hub using the stored hub-signed admin token.
+   *  `revoke: true` = hard cut: no legacy key, fresh E2E key — every old
+   *  connection code stops working (lost/stolen phone). */
   router.post('/pair', wrap(async (req, res) => {
     try {
-      res.json(await hubSession.pair({ rotate: !!req.body?.rotate, enabled: req.body?.enabled }));
+      res.json(await hubSession.pair({
+        rotate: !!req.body?.rotate,
+        revoke: !!req.body?.revoke,
+        enabled: req.body?.enabled,
+      }));
     } catch (err) {
       res.status(err.status || 502).json({ error: err.message });
     }
