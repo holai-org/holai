@@ -82,7 +82,7 @@ El plugin mantiene un planificador dentro del proceso del núcleo:
   los teléfonos); las alarmas `once` quedan marcadas como hechas; el altavoz lo reproduce al dispararse: con destino `speaker`
   («cocina») solo suena ese altavoz, sin destino — todos; los eventos de
   peligro de prioridad `alarm` suenan como «¡Alarma! …» en todos los
-  altavoces (ver [speaker.md](speaker.md) «Alarmas»).
+  altavoces (ver [speaker.md](../speaker.md) «Alarmas»).
 - cumpleaños: una vez al día (9:00 hora de casa) — quién cumple **hoy** y
   quién en los próximos 7 días;
 - festivos: cuando el próximo festivo está a 3 días o menos, un aviso único

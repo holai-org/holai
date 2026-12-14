@@ -88,7 +88,7 @@ core :
   les alarmes `once` sont marquées faites ensuite ; la colonne l'annonce au déclenchement : avec une cible `speaker`
   (« cuisine »), seule cette colonne la joue, sans cible — toutes ; les
   événements de danger de priorité `alarm` sonnent comme « Alarme ! … »
-  sur toutes les colonnes (voir [speaker.md](speaker.md) « Alarmes »).
+  sur toutes les colonnes (voir [speaker.md](../speaker.md) « Alarmes »).
 - anniversaires : une fois par jour (9 h heure de la maison) — qui en a
   un **aujourd'hui** et qui dans les 7 prochains jours ;
 - fériés : quand le prochain férié public est à moins de 3 jours, un

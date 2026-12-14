@@ -71,7 +71,7 @@ The plugin keeps a scheduler running in the core process:
 
 - every alarm that matches the current minute in the home timezone fires
   exactly once (`ctx.publish('notify', …)` → the hub pushes to the phones);
-  `once` alarms are marked done afterwards; the speaker announces the alarm as it fires: with a `speaker` target ("kitchen") only that speaker plays it, without one — every speaker; `alarm`-priority danger events sound as "Alarm! …" on all speakers (see [speaker.md](speaker.md) "Alarms").
+  `once` alarms are marked done afterwards; the speaker announces the alarm as it fires: with a `speaker` target ("kitchen") only that speaker plays it, without one — every speaker; `alarm`-priority danger events sound as "Alarm! …" on all speakers (see [speaker.md](../speaker.md) "Alarms").
 - birthdays: once a day (9:00 home time) — who has one **today** and who in
   the next 7 days;
 - holidays: when the next public holiday is within 3 days, a one-time daily

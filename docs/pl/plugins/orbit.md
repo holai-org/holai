@@ -81,7 +81,7 @@ Plugin trzyma harmonogram działający w procesie jądra:
   `once` zaznaczane są potem jako zrobione; głośnik odtwarza budzik w momencie wyzwolenia: z celem `speaker`
   («kuchnia») tylko ten głośnik, bez celu — wszystkie; zdarzenia zagrożeń
   o priorytecie `alarm` brzmią jako «Alarm! …» na wszystkich głośnikach
-  (patrz [speaker.md](speaker.md) «Alarmy»).
+  (patrz [speaker.md](../speaker.md) «Alarmy»).
 - urodziny: raz dziennie (9:00 czasu domowego) — kto ma **dzisiaj** i kto w
   najbliższych 7 dniach;
 - święta: gdy najbliższe święto państwowe jest w zasięgu 3 dni — jednokrotny

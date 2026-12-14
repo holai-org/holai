@@ -84,7 +84,7 @@ Das Plugin hält einen Scheduler im Kernprozess laufen:
   Alarm beim Auslösen: mit einem `speaker`-Ziel („Küche“) nur dieser
   Lautsprecher, ohne Ziel — alle; Gefahren-Ereignisse der Priorität
   `alarm` ertönen als „Alarm! …“ auf allen Lautsprechern (siehe
-  [speaker.md](speaker.md) „Alarme“).
+  [speaker.md](../speaker.md) „Alarme“).
 - Geburtstage: einmal täglich (9:00 Ortszeit) — wer **heute** und wer in
   den nächsten 7 Tagen;
 - Feiertage: wenn der nächste gesetzliche Feiertag 3 Tage oder weniger weg

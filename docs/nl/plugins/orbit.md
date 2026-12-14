@@ -82,7 +82,7 @@ De plugin houdt een scheduler draaien in het core-proces:
   het moment van afgaan: met een `speaker`-doel («keuken») alleen die
   speaker, zonder doel — allemaal; gevaargebeurtenissen met prioriteit
   `alarm` klinken als «Alarm! …» op alle speakers (zie
-  [speaker.md](speaker.md) «Alarmen»).
+  [speaker.md](../speaker.md) «Alarmen»).
 - verjaardagen: een keer per dag (9:00 lokale tijd van het huis) — wie
   er **vandaag** een heeft en wie in de komende 7 dagen;
 - feestdagen: wanneer de eerstvolgende feestdag binnen 3 dagen valt, een
