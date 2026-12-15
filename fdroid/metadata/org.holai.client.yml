@@ -21,7 +21,7 @@ Repo: https://github.com/holai-org/holai.git
 Builds:
   - versionName: 0.1.6
     versionCode: 6
-    commit: v0.1.6
+    commit: af29e4a82ff8ea5fd16535041fccb816a97ce14a
     subdir: client
     output: build/app/outputs/flutter-apk/app-release.apk
     srclibs:
