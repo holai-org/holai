@@ -1,5 +1,5 @@
 Categories:
-  - Connectivity
+  - Remote Controller
 License: MIT
 AuthorName: holai-org
 WebSite: https://holai.org
@@ -8,12 +8,6 @@ IssueTracker: https://github.com/holai-org/holai/issues
 Translation: https://github.com/holai-org/holai/tree/main/client/fastlane/metadata
 
 AutoName: holai
-Description: |-
-    holai is the phone client for the holai smart-home core (self-hosted, all data stays yours).
-
-    You hold the talk button, speak a command, and your home answers with a generated voice: lights, scenarios, cameras, weather, music, reminders. The heavy lifting (speech recognition, language model, voice synthesis) happens on YOUR server, never in the cloud — the client itself sends nothing anywhere except your own home.
-
-    The client needs a running holai instance (docs at holai.org).
 
 RepoType: git
 Repo: https://github.com/holai-org/holai.git
