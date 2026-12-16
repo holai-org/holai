@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "colour temperature",
   "LBL_FANMODE": "fan mode",
   "LBL_PRESET": "preset",
-  "LBL_SETPOINT": "target temperature"
+  "LBL_SETPOINT": "target temperature",
+  "W_TITLE": "Devices",
+  "W_NONE": "No devices yet.",
+  "W_OFFLINE": "offline",
+  "W_LOADING": "Loading…",
+  "W_NO_DATA": "No readings on this device.",
+  "W_SHOW": "Show",
+  "W_ONLINE": "online devices only",
+  "W_ALLW": "all devices",
+  "W_PICKW": "Devices to show (empty = all)",
+  "W_FILTER_EMPTY": "Nothing matches the widget filter.",
+  "W_PERIOD": "Chart period",
+  "W_CHARTS": "Charts to show (empty = all)"
 }

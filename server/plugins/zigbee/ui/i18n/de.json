@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "Farbtemperatur",
   "LBL_FANMODE": "Lüftermodus",
   "LBL_PRESET": "Modus",
-  "LBL_SETPOINT": "Zieltemperatur"
+  "LBL_SETPOINT": "Zieltemperatur",
+  "W_TITLE": "Geräte",
+  "W_NONE": "Noch keine Geräte.",
+  "W_OFFLINE": "offline",
+  "W_LOADING": "Lädt…",
+  "W_NO_DATA": "Dieses Gerät hat keine Messwerte.",
+  "W_SHOW": "Anzeigen",
+  "W_ONLINE": "nur Online-Geräte",
+  "W_ALLW": "alle Geräte",
+  "W_PICKW": "Anzuzeigende Geräte (leer = alle)",
+  "W_FILTER_EMPTY": "Nichts entspricht dem Widget-Filter.",
+  "W_PERIOD": "Diagrammzeitraum",
+  "W_CHARTS": "Anzuzeigende Diagramme (leer = alle)"
 }

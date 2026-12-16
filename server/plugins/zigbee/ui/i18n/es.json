@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "temperatura de color",
   "LBL_FANMODE": "modo ventilador",
   "LBL_PRESET": "modo",
-  "LBL_SETPOINT": "temperatura objetivo"
+  "LBL_SETPOINT": "temperatura objetivo",
+  "W_TITLE": "Dispositivos",
+  "W_NONE": "Aún no hay dispositivos.",
+  "W_OFFLINE": "sin conexión",
+  "W_LOADING": "Cargando…",
+  "W_NO_DATA": "Este dispositivo no tiene lecturas.",
+  "W_SHOW": "Mostrar",
+  "W_ONLINE": "solo dispositivos conectados",
+  "W_ALLW": "todos los dispositivos",
+  "W_PICKW": "Dispositivos a mostrar (vacío = todos)",
+  "W_FILTER_EMPTY": "Nada coincide con el filtro del widget.",
+  "W_PERIOD": "Periodo de la gráfica",
+  "W_CHARTS": "Gráficas a mostrar (vacío = todas)"
 }

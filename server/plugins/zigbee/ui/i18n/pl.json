@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "temperatura barwowa",
   "LBL_FANMODE": "tryb wentylatora",
   "LBL_PRESET": "tryb",
-  "LBL_SETPOINT": "temperatura zadana"
+  "LBL_SETPOINT": "temperatura zadana",
+  "W_TITLE": "Urządzenia",
+  "W_NONE": "Nie ma jeszcze urządzeń.",
+  "W_OFFLINE": "offline",
+  "W_LOADING": "Ładowanie…",
+  "W_NO_DATA": "To urządzenie nie ma odczytów.",
+  "W_SHOW": "Pokaż",
+  "W_ONLINE": "tylko urządzenia online",
+  "W_ALLW": "wszystkie urządzenia",
+  "W_PICKW": "Urządzenia do pokazania (puste = wszystkie)",
+  "W_FILTER_EMPTY": "Nic nie pasuje do filtra widżetu.",
+  "W_PERIOD": "Okres wykresu",
+  "W_CHARTS": "Wykresy do pokazania (puste = wszystkie)"
 }

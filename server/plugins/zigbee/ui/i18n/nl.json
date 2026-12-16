@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "kleurtemperatuur",
   "LBL_FANMODE": "ventilatorstand",
   "LBL_PRESET": "stand",
-  "LBL_SETPOINT": "doeltemperatuur"
+  "LBL_SETPOINT": "doeltemperatuur",
+  "W_TITLE": "Apparaten",
+  "W_NONE": "Nog geen apparaten.",
+  "W_OFFLINE": "offline",
+  "W_LOADING": "Laden…",
+  "W_NO_DATA": "Dit apparaat heeft geen metingen.",
+  "W_SHOW": "Tonen",
+  "W_ONLINE": "alleen online apparaten",
+  "W_ALLW": "alle apparaten",
+  "W_PICKW": "Apparaten om te tonen (leeg = alle)",
+  "W_FILTER_EMPTY": "Niets komt overeen met het widgetfilter.",
+  "W_PERIOD": "Grafiekperiode",
+  "W_CHARTS": "Grafieken om te tonen (leeg = alle)"
 }

@@ -87,5 +87,17 @@
   "LBL_COLORTEMP": "température de couleur",
   "LBL_FANMODE": "mode ventilateur",
   "LBL_PRESET": "mode",
-  "LBL_SETPOINT": "température cible"
+  "LBL_SETPOINT": "température cible",
+  "W_TITLE": "Appareils",
+  "W_NONE": "Aucun appareil pour le moment.",
+  "W_OFFLINE": "hors ligne",
+  "W_LOADING": "Chargement…",
+  "W_NO_DATA": "Cet appareil n'a pas de mesures.",
+  "W_SHOW": "Afficher",
+  "W_ONLINE": "appareils en ligne seulement",
+  "W_ALLW": "tous les appareils",
+  "W_PICKW": "Appareils à afficher (vide = tous)",
+  "W_FILTER_EMPTY": "Rien ne correspond au filtre du widget.",
+  "W_PERIOD": "Période du graphique",
+  "W_CHARTS": "Graphiques à afficher (vide = tous)"
 }
