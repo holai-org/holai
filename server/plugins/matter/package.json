@@ -1,0 +1,12 @@
+{
+  "name": "holai-plugin-matter",
+  "version": "0.1.0",
+  "description": "holai plugin: Matter devices (lights, plugs, switches, blinds, fans, thermostats, locks, sensors) via a Matter Server controller over its WebSocket API — live state, commissioning by pairing code, history charts",
+  "keywords": [
+    "holai-plugin"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,40 @@
+# Matter Server controller sidecar for the "matter" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the service joins the stack and the plugin reaches it at its URL.
+# Standalone for development:
+#   docker compose -f server/plugins/matter/docker-compose.yml -p holai up -d
+#
+# The controller talks to the Matter devices DIRECTLY over the LAN
+# (mDNS + IPv6), so it runs with host networking — the official
+# recommendation of the Matter Server documentation. On Docker Desktop
+# enable the "host networking" feature first. The plugin's default URL
+# ws://host.docker.internal:5580/ws reaches it; on a Linux host give the
+# core service extra_hosts: ["host.docker.internal:host-gateway"] (or run
+# this service in the project network and use ws://matter-server:5580/ws).
+# Bluetooth commissioning needs a D-Bus socket; without it, devices are
+# commissioned over the network (pairing codes still work fine).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  matter-server:
+    image: ghcr.io/matter-js/python-matter-server:stable
+    restart: unless-stopped
+    logging: *logging
+    # Required for mDNS to work correctly
+    network_mode: host
+    security_opt:
+      # Needed for Bluetooth via dbus (optional)
+      - apparmor:unconfined
+    volumes:
+      - matter-server-data:/data
+    # the WebSocket API listens on port 5580 (the fabric lives in the volume)
+
+volumes:
+  matter-server-data:

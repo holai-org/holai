@@ -374,6 +374,7 @@ write a numbered `migrations/0020-add-field.js` descriptor with
 | `tuya` | zero-dependency cloud client: HMAC-signed REST (crypto primitives only), token cache + refresh, device cache + DP-code mapper in `warmup` tick, env/store merged credentials ([plugins/tuya.md](plugins/tuya.md)) |
 | `zigbee` | external-service integration over MQTT (`mqtt` npm dep): retained bridge announcements as the device cache, live state by subscription, JSON command mapper, join-permit management ([plugins/zigbee.md](plugins/zigbee.md)) |
 | `zwave` | external-service integration over MQTT (`mqtt` npm dep): the gateway's getNodes API as the device cache, live value topics (both topic modes) indexed to valueIds, value-write mapper over `/set` topics, inclusion management ([plugins/zwave.md](plugins/zwave.md)) |
+| `matter` | controller-demon integration over WebSocket (`ws` npm dep): the controller's node dump as the device cache, server-pushed attribute events with real-unit conversion, cluster command/attribute-write mapper, commissioning by pairing code ([plugins/matter.md](plugins/matter.md)) |
 
 ## Gotchas (project conventions)
 

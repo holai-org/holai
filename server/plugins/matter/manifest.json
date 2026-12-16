@@ -1,0 +1,103 @@
+{
+  "name": "matter",
+  "version": "0.1.0",
+  "description": "Control Matter devices (lights, plugs, switches, blinds/curtains, fans, thermostats, locks, sensors) through a Matter Server controller over its WebSocket API. Actions: list devices, switch on/off, set brightness/color/colour-temperature/position/speed/temperature/mode, lock/unlock, pair a new device from its pairing code, read a sensor value (temperature in a room, humidity, energy, illuminance), raw attribute write.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "devices",
+          "value",
+          "control",
+          "status",
+          "pair",
+          "dp"
+        ],
+        "description": "'value' reads the sensor values of one device (temperature, humidity, illuminance, pressure, voltage, current, power, energy, battery) and answers with the actual reading — use it when the user asks what temperature/humidity/energy a room or device has; 'devices' lists the home's Matter devices; 'control' switches one by name (command: on/off/toggle/brightness/color/color_temp/position/speed/temp/mode/lock/unlock/open/close, value for numeric commands); 'status' shows one device in full detail; 'pair' commissions a new device from its pairing code (admin); 'dp' writes a raw attribute (device, dpCode, dpValue)."
+      },
+      "device": {
+        "type": "string",
+        "description": "device name, for example 'kitchen' or 'bedroom light'"
+      },
+      "place": {
+        "type": "string",
+        "description": "alias for device (small models often write the room here); merged automatically"
+      },
+      "room": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "location": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "reading": {
+        "type": "string",
+        "description": "for 'value': which reading the user asks for — temperature, humidity, illuminance, pressure, voltage, current, power, energy or battery. 'power' answers the consumption right now (W); 'energy' answers the accumulated meter (kWh). Default: all sensor readings of the device"
+      },
+      "command": {
+        "type": "string",
+        "description": "control command: on, off, toggle, brightness, color, color_temp, position, speed, temp, mode, lock, unlock, open, close"
+      },
+      "value": {
+        "description": "value for the command: number (brightness/position/temp/color_temp as percent or degree) or string (color 'h,s,v', speed 'low/medium/high', mode)"
+      },
+      "code": {
+        "type": "string",
+        "description": "for 'pair': the pairing code of the new device — the MT:… QR string or the manual pairing code shown by the device"
+      },
+      "dpCode": {
+        "type": "string",
+        "description": "raw attribute path for the 'dp' action: 'endpoint/cluster/attribute' or 'cluster/attribute' (from the status detail)"
+      },
+      "dpValue": {
+        "description": "raw attribute value for the 'dp' action (string, number or boolean)"
+      },
+      "query": {
+        "type": "string",
+        "description": "optional filter by name for 'devices'"
+      }
+    }
+  },
+  "ui": {
+    "title": "Matter (Matter Server devices)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "devices:matter:read",
+      "devices:matter:write"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "control",
+      "dp"
+    ],
+    "plugin": true,
+    "description": "device actuation — the plugin confirms per resolved device"
+  },
+  "widgets": [
+    {
+      "id": "quick-devices",
+      "title": "Devices",
+      "entry": "widgets/quick-devices.html",
+      "size": [
+        2,
+        2
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ],
+      "settings": true
+    }
+  ]
+}
