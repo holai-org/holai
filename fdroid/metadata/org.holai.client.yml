@@ -20,24 +20,28 @@ Builds:
     output: build/app/outputs/flutter-apk/app-release.apk
     srclibs:
       - flutter@3.47.9
+    # NOTE: rm/scandelete paths are relative to the REPO ROOT, not to `subdir`.
+    # The Flutter app lives in client/, so every path must carry the client/ prefix.
     rm:
-      - ios
-      - linux
-      - macos
-      - web
-      - windows
+      - client/ios
+      - client/linux
+      - client/macos
+      - client/web
+      - client/windows
     prebuild:
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter config --no-analytics
       - $$flutter$$/bin/flutter pub get --enforce-lockfile
     scandelete:
-      - .pub-cache
+      - client/.pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+# the pubspec.yaml with `version: X.Y.Z+N` is inside client/ (repo-root paths
+# don't work here — checkupdates failed with "Couldn't find any version information")
+UpdateCheckData: client/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
 CurrentVersion: 0.1.6
 CurrentVersionCode: 6
