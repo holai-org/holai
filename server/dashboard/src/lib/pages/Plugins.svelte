@@ -8,10 +8,19 @@
   import Button from '../ui/button.svelte';
   import Card from '../ui/card.svelte';
   import Dialog from '../ui/dialog.svelte';
+  import Input from '../ui/input.svelte';
 
   let plugins = $state<any[]>([]);
   let updates = $state<Record<string, any>>({});
   let busy = $state<string | null>(null);
+  let q = $state('');
+
+  // quick search: filter the installed list by (fuzzy, lowercase) name
+  const shown = $derived.by(() => {
+    const want = q.trim().toLowerCase();
+    if (!want) return plugins;
+    return plugins.filter((p) => p.name.toLowerCase().includes(want));
+  });
 
   let confirmOpen = $state(false);
   let confirmAction = $state<null | { action: 'rollback' | 'update' | 'disable'; name: string; major?: boolean; from?: string; to?: string }>(null);
@@ -117,8 +126,15 @@
 </script>
 
 <Card title="Installed plugins" description="Click a name for manifest, migrations and audit trail">
-  <div class="mb-3 flex justify-end">
-    <Button size="sm" variant="outline" onclick={refresh}>Refresh</Button>
+  <div class="mb-3 flex flex-wrap items-center gap-2">
+    <Input
+      class="w-full sm:max-w-[240px]"
+      bind:value={q}
+      placeholder={$t('pl.filter')}
+      aria-label={$t('pl.filter')}
+      onkeydown={(e) => { if (e.key === 'Escape') q = ''; }}
+    />
+    <Button size="sm" variant="outline" class="sm:ml-auto" onclick={refresh}>Refresh</Button>
   </div>
   <div class="overflow-x-auto">
     <table class="w-full text-sm">
@@ -134,7 +150,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each plugins as p (p.name)}
+        {#each shown as p (p.name)}
           <tr class="border-b hover:bg-muted/50">
             <td class="px-2 py-2">
               <button class="font-medium underline-offset-2 hover:underline" onclick={() => go(`plugins/${p.name}`)}>
@@ -161,9 +177,9 @@
               {#if p.error}
                 <Badge variant="destructive" title={p.error}>load error</Badge>
               {:else if p.enabled}
-                <Badge variant="secondary">enabled</Badge>
+                <Badge variant="success" class="rounded-full">enabled</Badge>
               {:else}
-                <Badge variant="outline">disabled</Badge>
+                <Badge variant="destructive" class="rounded-full">disabled</Badge>
               {/if}
             </td>
             <td class="px-2 py-2">
@@ -209,6 +225,11 @@
             </td>
           </tr>
         {/each}
+        {#if !shown.length}
+          <tr>
+            <td class="px-2 py-4 text-muted-foreground" colspan="7">{$t('pl.noMatch')}</td>
+          </tr>
+        {/if}
       </tbody>
     </table>
   </div>

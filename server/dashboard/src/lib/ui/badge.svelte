@@ -7,7 +7,7 @@
     class: cls = '',
     children,
   }: {
-    variant?: 'default' | 'secondary' | 'destructive' | 'outline';
+    variant?: 'default' | 'secondary' | 'destructive' | 'outline' | 'success';
     class?: string;
     children?: Snippet;
   } = $props();
@@ -17,6 +17,7 @@
     secondary: 'bg-secondary text-secondary-foreground',
     destructive: 'bg-destructive text-destructive-foreground',
     outline: 'border text-foreground',
+    success: 'bg-green-600 text-white dark:bg-green-500',
   };
 </script>
 
