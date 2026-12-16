@@ -375,6 +375,7 @@ write a numbered `migrations/0020-add-field.js` descriptor with
 | `zigbee` | external-service integration over MQTT (`mqtt` npm dep): retained bridge announcements as the device cache, live state by subscription, JSON command mapper, join-permit management ([plugins/zigbee.md](plugins/zigbee.md)) |
 | `zwave` | external-service integration over MQTT (`mqtt` npm dep): the gateway's getNodes API as the device cache, live value topics (both topic modes) indexed to valueIds, value-write mapper over `/set` topics, inclusion management ([plugins/zwave.md](plugins/zwave.md)) |
 | `matter` | controller-demon integration over WebSocket (`ws` npm dep): the controller's node dump as the device cache, server-pushed attribute events with real-unit conversion, cluster command/attribute-write mapper, commissioning by pairing code ([plugins/matter.md](plugins/matter.md)) |
+| `mqtt` | direct-broker integration over MQTT (`mqtt` npm dep): a local db device registry (topics, payload format, key mapping), whole-broker subscription with live state, JSON/plain command mapper, topic-discovery buffer with suggestions, raw publish ([plugins/mqtt.md](plugins/mqtt.md)) |
 
 ## Gotchas (project conventions)
 

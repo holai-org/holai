@@ -52,6 +52,7 @@ actions (what the agent can do) and troubleshooting:
 | `zigbee` | Zigbee devices (lights, sockets, blinds, fans, thermostats, locks, sensors) via Zigbee2MQTT over an MQTT broker — live state, group scenes, join permit, history charts | [plugins/zigbee.md](plugins/zigbee.md) |
 | `zwave` | Z-Wave devices (lights, sockets, switches, blinds, fans, thermostats, locks, sensors) via Z-Wave JS UI over an MQTT broker — live state, scenes, inclusion, history charts | [plugins/zwave.md](plugins/zwave.md) |
 | `matter` | Matter devices (lights, plugs, switches, blinds, fans, thermostats, locks, sensors) via the Matter Server controller over its WebSocket API — live state, pairing by code, history charts | [plugins/matter.md](plugins/matter.md) |
+| `mqtt` | Generic MQTT devices (DIY lights, sockets, blinds, fans, thermostats, locks, sensors, meters) via the local MQTT broker — topic registry, live state, topic discovery, history charts | [plugins/mqtt.md](plugins/mqtt.md) |
 | `scenarios` | Home automations on top of the device plugins: WHEN a device reading crosses a threshold / a schedule / a spoken phrase → an action cascade (switch devices, waits, pushes, any tool) — voice + dashboard | [plugins/scenarios.md](plugins/scenarios.md) |
 
 ## Quick links

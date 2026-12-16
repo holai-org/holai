@@ -1,0 +1,12 @@
+{
+  "name": "holai-plugin-mqtt",
+  "version": "0.1.0",
+  "description": "holai plugin: generic MQTT devices (lights, sockets, blinds, fans, thermostats, locks, sensors, meters) over the local MQTT broker — topic registry, live state, command mapper, topic discovery, history charts",
+  "keywords": [
+    "holai-plugin"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  }
+}

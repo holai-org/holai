@@ -1,0 +1,103 @@
+{
+  "name": "mqtt",
+  "version": "0.1.0",
+  "description": "Control generic MQTT devices (DIY lights, sockets, blinds, fans, thermostats, locks, sensors and power meters whose firmware publishes JSON state and accepts commands on MQTT topics) through the local MQTT broker. Actions: list devices, switch on/off, set brightness/color/colour-temperature/position/temperature, lock/unlock, read a sensor value (temperature in a room, humidity, energy, illuminance), show discovered device topics, publish to any topic.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "devices",
+          "value",
+          "control",
+          "status",
+          "learn",
+          "publish"
+        ],
+        "description": "'value' reads the sensor values of one device (temperature, humidity, illuminance, pressure, voltage, current, power, energy, battery) and answers with the actual reading — use it when the user asks what temperature/humidity/energy a room or device has; 'devices' lists the home's MQTT devices; 'control' switches one by name (command: on/off/toggle/brightness/color/color_temp/position/temp/lock/unlock/open/close, value for numeric commands); 'status' shows one device in full detail incl. its topics; 'learn' lists broker topics that look like unregistered device state (admin); 'publish' writes a raw payload to a topic (admin)."
+      },
+      "device": {
+        "type": "string",
+        "description": "device name, for example 'kitchen' or 'bedroom light'"
+      },
+      "place": {
+        "type": "string",
+        "description": "alias for device (small models often write the room here); merged automatically"
+      },
+      "room": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "location": {
+        "type": "string",
+        "description": "alias for device; merged automatically"
+      },
+      "reading": {
+        "type": "string",
+        "description": "for 'value': which reading the user asks for — temperature, humidity, illuminance, pressure, voltage, current, power, energy or battery. 'power' answers the consumption right now (W); 'energy' answers the accumulated meter (kWh). Default: all sensor readings of the device"
+      },
+      "command": {
+        "type": "string",
+        "description": "control command: on, off, toggle, brightness, color, color_temp, position, temp, lock, unlock, open, close"
+      },
+      "value": {
+        "description": "value for the command: number (brightness/position/temp/color_temp as percent or degree) or string (color 'h,s,v')"
+      },
+      "dpCode": {
+        "type": "string",
+        "description": "for 'value': an exact status key to read (from the status detail) instead of the recognized sensor families"
+      },
+      "topic": {
+        "type": "string",
+        "description": "for 'publish': the MQTT topic to write (no wildcards)"
+      },
+      "payload": {
+        "description": "for 'publish': the payload to write (string, number, boolean or object — objects are sent as JSON)"
+      },
+      "query": {
+        "type": "string",
+        "description": "optional filter by name for 'devices'"
+      }
+    }
+  },
+  "ui": {
+    "title": "MQTT (MQTT devices)",
+    "entry": "ui/index.html"
+  },
+  "permissions": {
+    "scopes": [
+      "devices:mqtt:read",
+      "devices:mqtt:write"
+    ],
+    "minRole": "kid"
+  },
+  "control": {
+    "actions": [
+      "control",
+      "publish"
+    ],
+    "plugin": true,
+    "description": "device actuation — the plugin confirms per resolved device (publish: per topic)"
+  },
+  "widgets": [
+    {
+      "id": "quick-devices",
+      "title": "Devices",
+      "entry": "widgets/quick-devices.html",
+      "size": [
+        2,
+        2
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "max": [
+        2,
+        2
+      ],
+      "settings": true
+    }
+  ]
+}

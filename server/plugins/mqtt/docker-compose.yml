@@ -1,0 +1,29 @@
+# MQTT broker sidecar for the "mqtt" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the services join the holai network and the plugin reaches the broker
+# as mqtt://mosquitto:1883 by default. Standalone for development:
+#   docker compose -f server/plugins/mqtt/docker-compose.yml -p holai up -d
+#
+# The plugin only needs A broker — your devices bring the MQTT. If the stack
+# already runs a broker as the service `mosquitto`, compose merges the
+# definitions and this file can stay in place unchanged (keep exactly one
+# definition of the service across the stack). Devices connect to the same
+# broker over your LAN (enable the 1883 listener for them if the broker is
+# not only reached from inside the compose network).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    logging: *logging
+    command: sh -c "printf 'listener 1883\nallow_anonymous true\npersistence false\n' > /mosquitto/config/mosquitto.conf && exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf"
+    ports:
+      - "127.0.0.1:1883:1883"   # only useful for bare-metal cores; inside the project the core reaches the service by name
