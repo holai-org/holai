@@ -32,26 +32,33 @@ android {
 
     // CI/release signing: when a keystore is dropped at android/app/ and the
     // KEY_ALIAS / KEY_PASSWORD / STORE_PASSWORD env vars are set (GitHub
-    // workflow), releases are signed with it; otherwise the debug key is
-    // used so `flutter run --release` and unsigned CI builds keep working.
+    // workflow), releases are signed with it. F-Droid builds (FDROID_BUILD=1)
+    // keep the release type UNSIGNED — the buildserver signs with its own key
+    // and `check apk` rejects debug-signed apks. Plain local dev falls back to
+    // the debug key so `flutter run --release` keeps working.
     signingConfigs {
-        releaseEnv {
+        // AGP 9 removed the dynamic `releaseEnv { }` Groovy shorthand — the
+        // explicit create() call is required for the config to be registered
+        create('releaseEnv') {
             def ksFile = file('upload-keystore.jks')
             def alias = System.getenv('KEY_ALIAS')
             if (ksFile.exists() && alias) {
-                storeFile ksFile
-                storePassword System.getenv('STORE_PASSWORD')
-                keyAlias alias
-                keyPassword System.getenv('KEY_PASSWORD')
+                storeFile = ksFile
+                storePassword = System.getenv('STORE_PASSWORD')
+                keyAlias = alias
+                keyPassword = System.getenv('KEY_PASSWORD')
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.releaseEnv.storeFile != null
-                ? signingConfigs.releaseEnv
-                : signingConfigs.debug
+            def releaseEnv = signingConfigs.findByName('releaseEnv')
+            if (releaseEnv != null && releaseEnv.storeFile != null) {
+                signingConfig releaseEnv
+            } else if (!System.getenv('FDROID_BUILD')) {
+                signingConfig signingConfigs.debug
+            }
         }
     }
 }

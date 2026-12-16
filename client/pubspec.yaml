@@ -1,7 +1,7 @@
 name: holai_client
 description: Voice client for the holai smart home core —Android, iOS and web.
 publish_to: 'none'
-version: 0.1.6+6
+version: 0.1.7+7
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
