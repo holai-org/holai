@@ -49,6 +49,7 @@ actions (what the agent can do) and troubleshooting:
 | `media_library` | Household music via Music Assistant: voice control, players with transport controls, library search — native :8095 API | [plugins/media-library.md](plugins/media-library.md) |
 | `composio` | Actions in 1000+ online SaaS apps (gmail, slack, github, …) through the Composio platform — per-person API keys + a curated guest identity, OAuth handled by Composio | [plugins/composio.md](plugins/composio.md) |
 | `tuya` | Smart devices from the Tuya ecosystem (lights, sockets, curtains, fans, AC, locks) via the Tuya IoT cloud — QR app bind with the phone app or a developer project, scene links | [plugins/tuya.md](plugins/tuya.md) |
+| `zigbee` | Zigbee devices (lights, sockets, blinds, fans, thermostats, locks, sensors) via Zigbee2MQTT over an MQTT broker — live state, group scenes, join permit, history charts | [plugins/zigbee.md](plugins/zigbee.md) |
 | `scenarios` | Home automations on top of the device plugins: WHEN a device reading crosses a threshold / a schedule / a spoken phrase → an action cascade (switch devices, waits, pushes, any tool) — voice + dashboard | [plugins/scenarios.md](plugins/scenarios.md) |
 
 ## Quick links

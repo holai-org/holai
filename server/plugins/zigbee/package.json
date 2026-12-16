@@ -1,0 +1,12 @@
+{
+  "name": "holai-plugin-zigbee",
+  "version": "0.1.0",
+  "description": "holai plugin: Zigbee devices (lights, sockets, blinds, fans, thermostats, locks, sensors) via Zigbee2MQTT over an MQTT broker — live state, group scenes, join permit, history charts",
+  "keywords": [
+    "holai-plugin"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  }
+}

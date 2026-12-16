@@ -14,7 +14,7 @@
   let busy = $state<string | null>(null);
 
   let confirmOpen = $state(false);
-  let confirmAction = $state<null | { action: 'rollback' | 'update'; name: string; major?: boolean; from?: string; to?: string }>(null);
+  let confirmAction = $state<null | { action: 'rollback' | 'update' | 'disable'; name: string; major?: boolean; from?: string; to?: string }>(null);
   let approvalPayload = $state<any>(null);
   let approvalOpen = $state(false);
   let approvalFor = $state('');
@@ -46,6 +46,11 @@
     } finally {
       busy = null;
     }
+  }
+
+  function runDisable(name: string) {
+    confirmAction = { action: 'disable', name };
+    confirmOpen = true;
   }
 
   function awaitApproval(info: any): Promise<void> {
@@ -88,10 +93,14 @@
     const { action, name } = confirmAction;
     confirmOpen = false;
     confirmAction = null;
-    busy = `${name}:${action}`;
+    busy = `${name}:${action === 'disable' ? 'toggle' : action}`;
     try {
       if (action === 'update') {
         await applyPluginUpdate(name, awaitApproval);
+        await refresh();
+      } else if (action === 'disable') {
+        await api.post(`/plugins/${name}/disable`);
+        toast({ title: 'Plugin disabled', description: `${name} — re-enable it any time from this screen.` });
         await refresh();
       } else {
         const res = await api.post(`/plugins/${name}/rollback`);
@@ -172,7 +181,7 @@
                   size="sm"
                   variant="outline"
                   disabled={busy === `${p.name}:toggle`}
-                  onclick={() => toggle(p)}
+                  onclick={() => (p.enabled ? runDisable(p.name) : toggle(p))}
                 >
                   {p.enabled ? 'Disable' : 'Enable'}
                 </Button>
@@ -209,15 +218,17 @@
 <Dialog
   bind:open={confirmOpen}
   title="Confirm plugin action"
-  description={confirmAction?.action === 'rollback'
-    ? `Roll ${confirmAction.name} back to the previous version stored in .versions?`
-    : confirmAction?.major
-      ? `${confirmAction.name} → ${updates[confirmAction.name]?.latest} is a MAJOR version bump — review the changelog before continuing.`
-      : `Apply the update for ${confirmAction?.name}?`}
+  description={confirmAction?.action === 'disable'
+    ? `Disable "${confirmAction.name}"? Its tool stops answering (the assistant can no longer use it) and its admin page disappears until you enable it again.`
+    : confirmAction?.action === 'rollback'
+      ? `Roll ${confirmAction.name} back to the previous version stored in .versions?`
+      : confirmAction?.major
+        ? `${confirmAction.name} → ${updates[confirmAction.name]?.latest} is a MAJOR version bump — review the changelog before continuing.`
+        : `Apply the update for ${confirmAction?.name}?`}
 >
   <footer>
     <Button variant="ghost" size="sm" onclick={() => (confirmOpen = false)}>Cancel</Button>
-    <Button size="sm" onclick={doConfirmed}>Continue</Button>
+    <Button size="sm" onclick={doConfirmed}>{confirmAction?.action === 'disable' ? 'Disable' : 'Continue'}</Button>
   </footer>
 </Dialog>
 

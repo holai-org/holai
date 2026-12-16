@@ -1,0 +1,55 @@
+# Zigbee2MQTT + MQTT broker sidecars for the "zigbee" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the services join the holai network and the plugin reaches the broker
+# as mqtt://mosquitto:1883 by default. Standalone for development:
+#   docker compose -f server/plugins/zigbee/docker-compose.yml -p holai up -d
+#
+# zigbee2mqtt needs the Zigbee USB COORDINATOR passed through: adjust the
+# `devices:` mapping to your stick (the stable by-id path survives reboots;
+# see https://www.zigbee2mqtt.io/guide/installation/08_supported_adapters.html
+# for the exact id of yours), e.g.:
+#   devices: ["/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_…:/dev/ttyUSB0"]
+# Pairing itself is done in the Zigbee2MQTT web frontend (port 8080 in the
+# container — publish it if you want it in the browser).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    logging: *logging
+    command: sh -c "printf 'listener 1883\nallow_anonymous true\npersistence false\n' > /mosquitto/config/mosquitto.conf && exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf"
+    ports:
+      - "127.0.0.1:1883:1883"   # only useful for bare-metal cores; inside the project the core reaches the service by name
+
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:latest
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - mosquitto
+    environment:
+      # the Z2M docker image accepts ZIGBEE2MQTT_CONFIG_* env overrides:
+      # broker, adapter/serial port (usually set via devices + config file),
+      # frontend stays internal; the plugin needs nothing on the Z2M side.
+      - ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://mosquitto:1883
+      - ZIGBEE2MQTT_CONFIG_MQTT_BASE_TOPIC=zigbee2mqtt
+      - ZIGBEE2MQTT_CONFIG_SERIAL_PORT=/dev/ttyUSB0
+      - ZIGBEE2MQTT_CONFIG_HOMEASSISTANT=false
+      - ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_LEVEL=info
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0   # ← ADJUST to your coordinator (see the header)
+    volumes:
+      - zigbee2mqtt-data:/app/data
+    ports:
+      - "127.0.0.1:8099:8080"       # optional: the Z2M web frontend for pairing/renames
+
+volumes:
+  zigbee2mqtt-data:

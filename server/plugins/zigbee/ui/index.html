@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>holai — Zigbee</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; padding: 16px; background: hsl(240 10% 8%); color: hsl(0 0% 98%); }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 18px 0 6px; }
+    p.hint { margin: 0 0 12px; font-size: 13px; opacity: 0.65; max-width: 720px; }
+    code { font-size: 11.5px; background: hsl(240 6% 18%); padding: 1px 5px; border-radius: 5px; }
+    button.act { padding: 6px 12px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+    button.act.primary { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    button.act.danger { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); margin-left: auto; }
+    input, select { padding: 6px 9px; border-radius: 8px; border: 1px solid hsl(240 6% 28%); background: transparent; color: inherit; font-size: 13px; width: 100%; }
+    select option { background: hsl(240 6% 14%); color: hsl(0 0% 90%); }
+    select option:checked { background: hsl(240 6% 20%); color: hsl(0 0% 98%); }
+    label.lbl { font-size: 11.5px; opacity: 0.6; display: block; margin: 8px 0 2px; }
+    .panel { border: 1px solid hsl(240 6% 26%); border-radius: 12px; padding: 14px 16px; max-width: 780px; }
+    .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+    .row .grow { flex: 1; min-width: 200px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+    li:hover { background: hsl(240 6% 20%); }
+    .muted { opacity: 0.6; font-size: 12.5px; }
+    .muted:empty { display: none; }
+    .st { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid hsl(240 6% 40%); white-space: nowrap; }
+    .st.on { color: hsl(140 65% 60%); border-color: hsl(140 65% 35%); }
+    .st.off { color: hsl(0 80% 70%); border-color: hsl(0 60% 35%); }
+    .banner { padding: 12px 16px; margin: 10px 0 14px; border-radius: 10px; background: hsl(35 90% 20%); max-width: 780px; font-size: 13px; white-space: pre-wrap; }
+    .banner:empty { display: none; }
+    .banner.err { background: hsl(0 70% 22%); }
+    [hidden] { display: none !important; }
+    #log { font: 11.5px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; opacity: 0.8; min-height: 18px; margin-top: 8px; }
+    .chk { display: inline-flex; gap: 5px; align-items: center; font-size: 12.5px; opacity: 0.8; cursor: pointer; user-select: none; white-space: nowrap; }
+    .chk input { width: auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; margin-top: 8px; }
+    .card { border: 1px solid hsl(240 6% 26%); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .card.offcard { opacity: 0.6; }
+    .card .head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+    .card .name { font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+    .card .name:hover { text-decoration: underline; text-decoration-style: dotted; }
+    .ren { display: inline-flex; gap: 6px; align-items: center; flex: 1; min-width: 150px; }
+    .ren input { flex: 1; min-width: 90px; padding: 3px 7px; font-size: 12.5px; }
+    .ren button.act { padding: 2px 9px; font-size: 12px; flex: none; }
+    .card .sensors { display: flex; flex-wrap: wrap; gap: 2px 12px; opacity: 0.8; font-size: 12px; }
+    .card .sensors b { font-weight: 600; }
+    .card .ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+    .sw { width: 42px; height: 23px; border-radius: 999px; border: 1px solid hsl(240 6% 34%); background: hsl(240 6% 22%); position: relative; cursor: pointer; padding: 0; flex: none; }
+    .sw::after { content: ''; position: absolute; width: 17px; height: 17px; border-radius: 50%; top: 2px; left: 2px; background: hsl(0 0% 88%); transition: left 0.15s; }
+    .sw.on { background: hsl(140 60% 38%); border-color: hsl(140 60% 45%); }
+    .sw.on::after { left: 22px; }
+    .sw[disabled] { opacity: 0.45; cursor: default; }
+    .card .ctrl button.act { padding: 3px 9px; font-size: 12px; }
+    .card .ctrl button.act.primary { margin-left: 0; }
+    .card input[type="range"] { flex: 1; min-width: 90px; accent-color: hsl(140 60% 45%); padding: 0; height: 23px; border: none; background: transparent; }
+    .sen b { font-variant-numeric: tabular-nums; }
+    .chartbtn { cursor: pointer; color: inherit; background: transparent; border: 1px solid hsl(240 6% 30%); border-radius: 8px; padding: 3px 7px; line-height: 0; }
+    .chartbtn:hover { background: hsl(240 6% 22%); }
+    .joinchip { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid hsl(140 65% 35%); color: hsl(140 65% 60%); white-space: nowrap; }
+    .modal { position: fixed; inset: 0; background: hsl(0 0% 0% / 0.55); backdrop-filter: blur(6px) saturate(0.75); -webkit-backdrop-filter: blur(6px) saturate(0.75); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; z-index: 50; overflow: auto; }
+    .modal .mbox { background: hsl(240 10% 8%); border: 1px solid hsl(240 6% 30%); border-radius: 12px; padding: 16px; max-width: 840px; width: 100%; }
+    .modal .mbox h3 { margin: 0 0 8px; font-size: 14.5px; }
+    #chPeriods { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+    #chPeriods button.act { border-radius: 999px; padding: 4px 12px; }
+    #chPeriods button.cur { background: hsl(0 0% 95%); color: black; border-color: transparent; }
+    #chTotals { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin: 6px 0; }
+    #chTotals b { font-variant-numeric: tabular-nums; }
+    #chCanvas { width: 100%; height: 260px; border: 1px solid hsl(240 6% 26%); border-radius: 8px; }
+    details.props { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+    details.props summary { cursor: pointer; }
+    details.props td { padding: 1px 10px 1px 0; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+    details.props td.dpcode { opacity: 0.55; }
+    /* the dashboard's common theme switch: html.light restores the white palette */
+    html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light code { background: hsl(240 6% 92%); }
+    html.light button.act { border-color: hsl(240 6% 78%); }
+    html.light button.act.primary { background: hsl(240 5% 12%); color: white; }
+    html.light button.act.danger { color: hsl(0 70% 45%); border-color: hsl(0 70% 70%); }
+    html.light input, html.light select { border-color: hsl(240 6% 80%); }
+    html.light select option { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
+    html.light select option:checked { background: hsl(240 6% 90%); color: hsl(240 10% 10%); }
+    html.light .panel { border-color: hsl(240 6% 88%); }
+    html.light li:hover, html.light .card:hover { background: hsl(240 6% 97%); }
+    html.light .card { border-color: hsl(240 6% 88%); }
+    html.light .sw { border-color: hsl(240 6% 70%); background: hsl(240 6% 88%); }
+    html.light .sw.on { background: hsl(140 60% 42%); border-color: hsl(140 60% 45%); }
+    html.light .banner { background: hsl(35 95% 95%); }
+    html.light .banner.err { background: hsl(0 80% 96%); }
+    html.light .modal .mbox { background: hsl(0 0% 100%); border-color: hsl(240 6% 85%); }
+    html.light #chCanvas { border-color: hsl(240 6% 85%); }
+    html.light .chartbtn { border-color: hsl(240 6% 78%); }
+    html.light #chPeriods button.cur { background: hsl(240 5% 12%); color: white; }
+  </style>
+</head>
+<body>
+  <h1 data-i18n="TITLE">Zigbee — devices via Zigbee2MQTT</h1>
+  <p class="hint" data-i18n="HINT">
+    Connect Zigbee devices through Zigbee2MQTT: it talks to the USB coordinator and publishes
+    everything to an MQTT broker; the plugin listens there. Pair the devices in the Zigbee2MQTT
+    frontend first, then point this page at the broker.
+  </p>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="panel">
+    <h2 data-i18n="H_CONFIG">Connection (admin)</h2>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="url" data-i18n="LBL_URL">MQTT broker URL</label>
+        <input id="url" placeholder="mqtt://mosquitto:1883" />
+      </div>
+      <div class="grow" style="max-width: 200px;">
+        <label class="lbl" for="base" data-i18n="LBL_BASE">Base topic</label>
+        <input id="base" placeholder="zigbee2mqtt" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label class="lbl" for="username" data-i18n="LBL_USER">Username (optional)</label>
+        <input id="username" placeholder="…" />
+      </div>
+      <div class="grow">
+        <label class="lbl" for="password" data-i18n="LBL_PASS">Password (kept if left empty)</label>
+        <input id="password" type="password" placeholder="••••" />
+      </div>
+    </div>
+    <div class="row">
+      <button class="act primary" id="save" data-i18n="BTN_SAVE">Save</button>
+      <button class="act" id="test" data-i18n="BTN_TEST">Test</button>
+      <button class="act danger" id="clear" data-i18n="BTN_CLEAR">Remove</button>
+    </div>
+    <div id="cfgLog" class="muted"></div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_JOIN">Join new devices</h2>
+    <p class="hint" data-i18n="JOIN_HINT">
+      Opens the Zigbee network for pairing. Hold the pairing button on the new device while the
+      window is open; the device then appears in the grid below (rename it there).
+    </p>
+    <div class="row">
+      <button class="act primary" id="permitBtn" data-i18n="BTN_PERMIT">Open network (60 s)</button>
+      <span class="joinchip" id="permitChip" hidden></span>
+      <span class="muted" id="permitNote"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_DEVICES">Devices</h2>
+    <div class="row">
+      <div class="grow"><input id="filter" data-i18n-ph="PH_FILTER" placeholder="filter…" /></div>
+      <label class="chk"><input type="checkbox" id="showOffline" /> <span data-i18n="LBL_OFFLINE">show offline</span></label>
+      <button class="act" id="refresh" data-i18n="BTN_REFRESH">Refresh</button>
+    </div>
+    <div id="devices" class="grid"></div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="H_SCENES">Groups &amp; scenes</h2>
+    <ul id="scenes"></ul>
+  </div>
+
+  <div id="log"></div>
+
+  <div class="modal" id="chartModal" hidden>
+    <div class="mbox">
+      <div class="row" style="align-items:center;">
+        <h3 id="chName" style="flex:1; margin:0;"></h3>
+        <button class="act" id="chClose" data-i18n="CH_CLOSE">Close</button>
+      </div>
+      <div class="row">
+        <div class="grow">
+          <label class="lbl" for="chCode" data-i18n="CH_CODE">Property</label>
+          <select id="chCode"></select>
+        </div>
+        <div class="grow">
+          <label class="lbl" for="chBucket" data-i18n="CH_BUCKET">Interval</label>
+          <select id="chBucket">
+            <option value="0" data-i18n="CH_AUTO">auto</option>
+            <option value="300000">5 min</option>
+            <option value="900000">15 min</option>
+            <option value="1800000">30 min</option>
+            <option value="3600000">1 h</option>
+            <option value="86400000">1 day</option>
+            <option value="2592000000">1 month</option>
+          </select>
+        </div>
+      </div>
+      <div id="chPeriods"></div>
+      <div class="row" id="chCustom" hidden>
+        <div class="grow"><label class="lbl" for="chFrom" data-i18n="CH_FROM">From</label><input type="date" id="chFrom" /></div>
+        <div class="grow"><label class="lbl" for="chTo" data-i18n="CH_TO">To</label><input type="date" id="chTo" /></div>
+        <button class="act primary" id="chApply" data-i18n="CH_APPLY">Show</button>
+      </div>
+      <div id="chTotals"></div>
+      <canvas id="chCanvas" width="820" height="280"></canvas>
+      <div class="muted" id="chHint"></div>
+    </div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
+  <script>
+    const BASE = '/api/v1/plugins/zigbee';
+    const TOKEN_KEY = 'holai_token';
+    const headers = () => ({
+      authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`,
+      'content-type': 'application/json',
+    });
+
+    function byId(id) { return document.getElementById(id); }
+    const t = (...a) => window.holaiT.t(...a);
+    const els = {
+      banner: byId('banner'), log: byId('log'), cfgLog: byId('cfgLog'),
+      url: byId('url'), base: byId('base'), username: byId('username'), password: byId('password'),
+      devices: byId('devices'), scenes: byId('scenes'), filter: byId('filter'), showOffline: byId('showOffline'),
+    };
+
+    function applyTheme() {
+      document.documentElement.classList.toggle('light', localStorage.getItem('holai_theme') === 'light');
+    }
+    addEventListener('storage', (e) => { if (e.key === 'holai_theme') applyTheme(); });
+    addEventListener('message', (e) => { if (e.data?.type === 'holai-theme') applyTheme(); });
+
+    let lastDevices = [];
+    let permitTimer = null;
+
+    function msg(text, err = false) { els.banner.textContent = text || ''; els.banner.classList.toggle('err', Boolean(err)); }
+    async function api(path, init = {}) {
+      const r = await fetch(BASE + path, { ...init, headers: headers() });
+      let body = {};
+      try { body = await r.json(); } catch { /* empty */ }
+      if (r.status === 401) {
+        if (window.parent !== window) window.parent.postMessage({ type: 'holai-logout' }, '*');
+        else location.href = '/admin';
+        throw new Error('401');
+      }
+      if (!r.ok || body.error) throw new Error(body.error || `HTTP ${r.status}`);
+      return body;
+    }
+
+    async function loadConfig() {
+      const { ready, config, connected, info } = await api('/config');
+      els.url.value = config.url || '';
+      els.base.value = config.base || 'zigbee2mqtt';
+      els.username.value = config.username || '';
+      els.password.value = '';
+      byId('cfgLog').textContent = ready
+        ? t(connected ? 'CFG_READY' : 'CFG_NOTCONNECTED', { url: config.url, base: config.base, version: info?.version || '?' })
+        : t('CFG_EMPTY');
+      if (info?.permitJoin) showPermit(info.permitJoinEnd ? Math.max(0, Math.round(info.permitJoinEnd - Date.now() / 1000)) : 0);
+    }
+
+    async function saveConfig() {
+      const payload = { url: els.url.value.trim(), base: els.base.value.trim() || 'zigbee2mqtt', username: els.username.value.trim() };
+      if (els.password.value) payload.password = els.password.value;
+      const { ready } = await api('/config', { method: 'PUT', body: JSON.stringify(payload) });
+      els.cfgLog.textContent = ready ? t('CFG_SAVED') : t('CFG_EMPTY');
+      await Promise.all([loadConfig(), loadDevices(), loadScenes()].map((p) => p.catch((e) => msg(e.message, true))));
+    }
+
+    async function deleteConfig() {
+      await api('/config', { method: 'DELETE' });
+      els.cfgLog.textContent = t('CFG_CLEARED');
+      await loadConfig();
+    }
+
+    async function testCfg() {
+      els.cfgLog.textContent = t('TESTING');
+      try {
+        const r = await api('/test');
+        els.cfgLog.textContent = t('TEST_OK', { devices: r.devices, version: r.version || t('TEST_NOVERSION') });
+      } catch (e) {
+        els.cfgLog.textContent = t('TEST_FAIL') + ' ' + e.message;
+      }
+    }
+
+    // ---------- permit join ----------
+    function showPermit(seconds) {
+      const chip = byId('permitChip');
+      if (seconds > 0) {
+        chip.hidden = false;
+        chip.textContent = t('JOIN_OPEN', { s: seconds });
+        if (permitTimer) clearInterval(permitTimer);
+        permitTimer = setInterval(() => {
+          seconds -= 1;
+          if (seconds <= 0) { clearInterval(permitTimer); chip.hidden = true; permitTimer = null; }
+          else chip.textContent = t('JOIN_OPEN', { s: seconds });
+        }, 1000);
+      } else chip.hidden = true;
+    }
+
+    async function permitJoin() {
+      try {
+        const r = await api('/permit', { method: 'POST', body: JSON.stringify({ seconds: 60 }) });
+        showPermit(r.seconds || 60);
+      } catch (e) { msg(e.message, true); }
+    }
+
+    // ---------- sensor labels ----------
+    const UNITS = {
+      temperature: '°', local_temperature: '°', humidity: '%', battery: '%',
+      illuminance: ' lx', illuminance_lux: ' lx', pressure: ' hPa', voltage: ' V',
+      current: ' A', power: ' W', energy: ' kWh', consumption: ' kWh', co2: ' ppm', pm25: ' µg/m³',
+      soil_moisture: '%', water_leak: '', smoke: '', contact: '', occupancy: '',
+    };
+    const LABELS = {
+      temperature: 'LBL_TEMPERATURE', local_temperature: 'LBL_TEMPERATURE',
+      humidity: 'LBL_HUMIDITY', battery: 'LBL_BATTERY', illuminance: 'LBL_ILLUMINANCE',
+      illuminance_lux: 'LBL_ILLUMINANCE', pressure: 'LBL_PRESSURE', voltage: 'LBL_VOLTAGE',
+      current: 'LBL_CURRENT', power: 'LBL_POWER', energy: 'LBL_ENERGY', consumption: 'LBL_ENERGY',
+      co2: 'LBL_CO2', pm25: 'LBL_PM25', soil_moisture: 'LBL_SOIL', water_leak: 'LBL_LEAK',
+      smoke: 'LBL_SMOKE', contact: 'LBL_CONTACT', occupancy: 'LBL_OCCUPANCY', action: 'LBL_ACTION',
+      linkquality: 'LBL_LINK', brightness: 'LBL_BRIGHTNESS', state: 'LBL_STATE', position: 'LBL_POSITION',
+      color_temp: 'LBL_COLORTEMP', fan_mode: 'LBL_FANMODE', preset: 'LBL_PRESET',
+      current_heating_setpoint: 'LBL_SETPOINT', local_temperature_target: 'LBL_SETPOINT',
+    };
+    function propLabel(code) {
+      const k = LABELS[code] || `PR_${code.toUpperCase()}`;
+      const w = t(k);
+      return w === k ? code : w;
+    }
+    function sensorLine(code, val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) {
+        // boolean-ish sensors (contact, leak) as text
+        if (val === true || val === false || val === 'ON' || val === 'OFF') {
+          const w = t(LABELS[code] || code);
+          return `<span class="sen">${esc(w === LABELS[code] ? code : w)} <b>${esc(String(val))}</b></span>`;
+        }
+        return null;
+      }
+      const unit = UNITS[code] || '';
+      const label = propLabel(code);
+      return `<span class="sen">${esc(label === code ? code : label)} <b>${esc(String(Math.round(n * 100) / 100))}${esc(unit)}</b></span>`;
+    }
+
+    /** on-state of a device: any state(_lN) property equal to ON/LOCK/OPEN */
+    function switchOf(d) {
+      const s = d.status || {};
+      for (const [k, v] of Object.entries(s)) {
+        if (/^state(_l\d+)?$/.test(k)) {
+          if (v === 'ON' || v === true) return { key: k, on: true };
+          return { key: k, on: false };
+        }
+      }
+      return null;
+    }
+
+    function renderDevices() {
+      const raw = els.filter.value.trim().toLowerCase();
+      const showOffline = els.showOffline.checked;
+      let rows = showOffline ? lastDevices : lastDevices.filter((d) => d.online);
+      if (raw) rows = rows.filter((d) => `${d.name} ${d.type} ${d.model || ''} ${d.vendor || ''}`.toLowerCase().includes(raw));
+      els.devices.innerHTML = rows.map(card).join('') || `<div class="muted">${t('NO_DEVICES')}</div>`;
+    }
+
+    function card(d) {
+      const off = d.online ? '' : 'disabled';
+      const sw = switchOf(d);
+      const s = d.status || {};
+      const sensors = Object.entries(s)
+        .map(([code, val]) => sensorLine(code, val))
+        .filter(Boolean)
+        .join('');
+      let ctrl = '';
+      if (sw) {
+        ctrl += `<button class="sw ${sw.on ? 'on' : ''}" ${off} data-cmd="${sw.on ? 'off' : 'on'}" data-name="${esc(d.name)}"></button>`;
+        ctrl += `<span class="muted">${esc(propLabel(sw.key))}</span>`;
+      }
+      if (s.brightness !== undefined) {
+        const b = Math.round((Math.max(1, Math.min(254, Number(s.brightness) || 0)) / 254) * 100);
+        ctrl += `<input type="range" min="0" max="100" value="${b}" ${off} data-cmd="brightness" data-name="${esc(d.name)}" />`;
+      }
+      if (s.position !== undefined) {
+        ctrl += `<button class="act primary" ${off} data-cmd="open" data-name="${esc(d.name)}">${t('BTN_OPEN')}</button>`;
+        ctrl += `<button class="act" ${off} data-cmd="close" data-name="${esc(d.name)}">${t('BTN_CLOSE')}</button>`;
+        ctrl += `<input type="range" min="0" max="100" value="${Math.round(Number(s.position)) || 0}" ${off} data-cmd="position" data-name="${esc(d.name)}" />`;
+      }
+      if (s.fan_mode !== undefined) {
+        for (const v of ['low', 'medium', 'high']) {
+          ctrl += `<button class="act ${s.fan_mode === v ? 'primary' : ''}" ${off} data-cmd="speed" data-val="${v}" data-name="${esc(d.name)}">${esc(v)}</button>`;
+        }
+      }
+      if (s.current_heating_setpoint !== undefined) {
+        const target = Math.round(Number(s.current_heating_setpoint) * 2) / 2;
+        ctrl += `<button class="act" ${off} data-cmd="temp" data-val="${target - 1}" data-name="${esc(d.name)}">−1°</button>`;
+        ctrl += `<span class="sen"><b>${target}°</b></span>`;
+        ctrl += `<button class="act" ${off} data-cmd="temp" data-val="${target + 1}" data-name="${esc(d.name)}">+1°</button>`;
+      }
+      if (d.type === 'lock') {
+        const locked = s.state === 'LOCK';
+        ctrl += `<button class="act" ${off} data-cmd="unlock" data-name="${esc(d.name)}">${t('BTN_UNLOCK')}</button>`;
+        ctrl += `<button class="act primary" ${off} data-cmd="lock" data-name="${esc(d.name)}">${t('BTN_LOCK')}</button>`;
+        if (locked) ctrl += `<span class="st on">${esc(t('ST_LOCKED'))}</span>`;
+      }
+      const detail = `<details class="props"><summary>${t('DP_TOGGLE')}</summary><table>${Object.entries(s)
+        .map(([code, val]) => `<tr><td>${esc(propLabel(code))}</td><td class="dpcode">${esc(code)}</td><td>${esc(JSON.stringify(val) ?? String(val))}</td></tr>`)
+        .join('')}</table></details>`;
+      return `<div class="card ${d.online ? '' : 'offcard'}">
+        <div class="head">
+          <span class="name" data-rename="${esc(d.id)}" data-cur="${esc(d.name)}" title="${esc(d.orig !== d.name ? d.orig : t('T_RENAME'))}">${esc(d.name)}</span>
+          <span style="display:inline-flex; gap:6px; align-items:center;">
+            <button class="chartbtn" data-chart="${esc(d.id)}" data-name="${esc(d.name)}" title="${esc(t('T_CHART'))}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+            </button>
+            <span class="st ${d.online ? 'on' : 'off'}">${d.online ? t('ST_ONLINE') : t('ST_OFFLINE')}</span>
+          </span>
+        </div>
+        <span class="muted">${esc(d.type)}${d.model ? ' · ' + esc(d.model) : ''}</span>
+        ${sensors ? `<div class="sensors">${sensors}</div>` : ''}
+        ${ctrl ? `<div class="ctrl">${ctrl}</div>` : ''}
+        ${detail}
+      </div>`;
+    }
+
+    /** inline rename: click the name → input; ✓ saves (empty resets), ✕ cancels, Esc closes */
+    function startRename(span) {
+      const id = span.dataset.rename;
+      const cur = span.dataset.cur || span.textContent.trim();
+      const box = document.createElement('span');
+      box.className = 'ren';
+      box.innerHTML = `<input value="${esc(cur)}" maxlength="60" />`
+        + `<button class="act primary" data-rs="1">✓</button>`
+        + `<button class="act" data-rs="0">✕</button>`;
+      span.replaceWith(box);
+      const input = box.querySelector('input');
+      input.focus();
+      input.select();
+      let closed = false;
+      const done = (save) => {
+        if (closed) return;
+        closed = true;
+        const val = input.value.trim();
+        if (save && val !== cur) {
+          api(`/device/${encodeURIComponent(id)}/name`, { method: 'PUT', body: JSON.stringify({ name: val }) })
+            .then(() => {
+              const d = lastDevices.find((x) => x.id === id);
+              if (d) { d.name = val; d.orig = d.orig || cur; }
+              renderDevices();
+            })
+            .catch((err) => { msg(err.message, true); box.replaceWith(span); });
+        } else {
+          box.replaceWith(span);
+        }
+      };
+      box.querySelector('[data-rs="1"]').onclick = () => done(true);
+      box.querySelector('[data-rs="0"]').onclick = () => done(false);
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') done(true);
+        if (ev.key === 'Escape') done(false);
+      });
+    }
+
+    async function loadDevices() {
+      try {
+        els.devices.innerHTML = `<div class="muted">${esc(t('S_LOADING'))}</div>`;
+        const { devices } = await api('/devices');
+        lastDevices = devices || [];
+        renderDevices();
+        msg('');
+      } catch (e) {
+        const known = (e.body && e.body.lastKnown) || [];
+        if (known.length) {
+          lastDevices = known.map((d) => ({
+            id: d.id, name: d.name, online: false, status: {}, commands: [], type: 'unknown', model: null, vendor: null,
+          }));
+          els.showOffline.checked = true;
+          renderDevices();
+          msg(`${t('S_LAST_KNOWN')} (${e.message})`, true);
+        } else {
+          lastDevices = [];
+          els.devices.innerHTML = `<div class="muted">${esc(t('S_LOAD_FAIL'))}: ${esc(e.message)}</div>`;
+        }
+      }
+    }
+
+    async function loadScenes() {
+      try {
+        const { groups } = await api('/groups');
+        const rows = (groups || []).flatMap((g) => (g.scenes || []).map((sc) => ({
+          id: `${g.name}#${sc.id}`, name: `${g.name} — ${sc.name || sc.id}`,
+        })));
+        els.scenes.innerHTML = rows.map((s) => `
+          <li>
+            <strong>${esc(s.name)}</strong>
+            <button class="act primary" data-scene="${esc(s.id)}" style="margin-left:auto;">${t('BTN_TRIGGER')}</button>
+          </li>`).join('') || `<li class="muted">${t('NO_SCENES')}</li>`;
+      } catch (e) {
+        els.scenes.innerHTML = `<li class="muted">${esc(e.message)}</li>`;
+      }
+    }
+
+    els.scenes.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-scene]');
+      if (!btn) return;
+      try {
+        await api('/trigger', { method: 'POST', body: JSON.stringify({ sceneId: btn.dataset.scene }) });
+        msg(t('SCENE_TRIGGERED'));
+      } catch (err) { msg(err.message, true); }
+    });
+
+    els.devices.addEventListener('click', async (e) => {
+      const span = e.target.closest('[data-rename]');
+      if (span) { startRename(span); return; }
+      const chartBtn = e.target.closest('button[data-chart]');
+      if (chartBtn) {
+        const d = lastDevices.find((x) => x.id === chartBtn.dataset.chart);
+        if (d) { e.stopPropagation(); await openChart(d); return; }
+      }
+      const btn = e.target.closest('button[data-cmd]');
+      if (!btn) return;
+      const body = { device: btn.dataset.name, command: btn.dataset.cmd };
+      if (btn.dataset.val !== undefined && btn.dataset.val !== '') body.value = Number.isNaN(Number(btn.dataset.val)) ? btn.dataset.val : Number(btn.dataset.val);
+      try {
+        await api('/control', { method: 'POST', body: JSON.stringify(body) });
+      } catch (err) { msg(err.message, true); return; }
+      await loadDevices();
+    });
+
+    const slideTimer = {};
+    els.devices.addEventListener('input', (e) => {
+      const el = e.target.closest('input[type="range"][data-cmd]');
+      if (!el) return;
+      const name = el.dataset.name;
+      clearTimeout(slideTimer[name]);
+      slideTimer[name] = setTimeout(async () => {
+        try {
+          await api('/control', { method: 'POST', body: JSON.stringify({ device: name, command: el.dataset.cmd, value: Number(el.value) }) });
+          await loadDevices();
+        } catch (err) { msg(err.message, true); }
+      }, 500);
+    });
+
+    // ---------- charts (5-min-sampled property history) ----------
+    const PERIODS = [[7, 'CH_7D'], [30, 'CH_30D'], [90, 'CH_90D'], [180, 'CH_180D'], [365, 'CH_1Y'], [0, 'CH_CUSTOM']];
+    let chDev = null;
+    let chPeriod = 7;
+    let chData = null;
+    let sUnitCurve = '';
+
+    function renderPeriods() {
+      byId('chPeriods').innerHTML = PERIODS.map(([days, key]) =>
+        `<button class="act ${chPeriod === days ? 'cur' : ''}" data-days="${days}">${esc(t(key))}</button>`
+      ).join('');
+      byId('chCustom').hidden = chPeriod !== 0;
+    }
+
+    async function openChart(d) {
+      chDev = d;
+      if (chPeriod === 0) chPeriod = 7;
+      const end = new Date();
+      byId('chFrom').value = new Date(end.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+      byId('chTo').value = end.toISOString().slice(0, 10);
+      byId('chCode').innerHTML = '';
+      byId('chName').textContent = d.name;
+      renderPeriods();
+      showChart(true);
+      await loadChart();
+    }
+
+    function chQs() {
+      const now = Date.now();
+      let from;
+      let to = now;
+      if (chPeriod === 0) {
+        from = Date.parse(byId('chFrom').value) || now - 7 * 86400000;
+        to = (Date.parse(byId('chTo').value) || now) + 86400000;
+      } else {
+        from = now - chPeriod * 86400000;
+      }
+      const bucket = Number(byId('chBucket').value) || 0;
+      const code = byId('chCode').value ? `&code=${encodeURIComponent(byId('chCode').value)}` : '';
+      return `from=${encodeURIComponent(Math.floor(from))}&to=${encodeURIComponent(Math.floor(to))}${bucket ? `&bucket=${bucket}` : ''}${code}`;
+    }
+
+    function fmtStamp(ms, bucket) {
+      const d = new Date(ms);
+      const p2 = (n) => String(n).padStart(2, '0');
+      if (bucket >= 86400000) return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+      return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    }
+
+    function fmtNum(v) {
+      return Math.abs(v) >= 1000 ? (Math.round(v * 10) / 10).toLocaleString() : String(Math.round(v * 100) / 100);
+    }
+
+    async function loadChart() {
+      if (!chDev) return;
+      const canvas = byId('chCanvas');
+      try {
+        const j = await api(`/device/${encodeURIComponent(chDev.id)}/history?${chQs()}`);
+        if (Array.isArray(j.codes) && j.codes.length) {
+          const cur = j.code || byId('chCode').value;
+          byId('chCode').innerHTML = j.codes.map((c) => {
+            const lbl = propLabel(c);
+            return `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(lbl === c ? c : `${lbl} (${c})`)}</option>`;
+          }).join('');
+        }
+        byId('chHint').textContent = j.empty ? t('CH_NO_DATA') : `${t('S_SAMPLES')}: ${j.sampleCount}`;
+        if (j.empty) {
+          byId('chTotals').innerHTML = '';
+          drawCanvas(null);
+          return;
+        }
+        sUnitCurve = (j.kind === 'power' && (j.max ?? 0) >= 1000) ? ' kW' : (j.kind === 'power' ? ' W' : (UNITS[j.code] ? ` ${UNITS[j.code].trim()}` : ''));
+        const u1 = (v) => (j.kind === 'power' && sUnitCurve === ' kW' ? v / 1000 : v);
+        const totalHtml = j.total !== null && j.total !== undefined
+          ? `<span>${t('CH_TOTAL')} <b>${esc(fmtNum(j.total))}${esc(j.kind === 'power' ? ' kWh' : ` ${esc(j.code)}`)}</b></span>` : '';
+        byId('chTotals').innerHTML = totalHtml
+          + `<span>${t('CH_AVG')} <b>${esc(fmtNum(u1(j.avg ?? 0)))}${esc(sUnitCurve)}</b></span>`
+          + `<span>${t('CH_MIN')} <b>${esc(fmtNum(u1(j.min ?? 0)))}${esc(sUnitCurve)}</b></span>`
+          + `<span>${t('CH_MAX')} <b>${esc(fmtNum(u1(j.max ?? 0)))}${esc(sUnitCurve)}</b></span>`;
+        chData = j;
+        drawChartBase();
+      } catch (e) {
+        byId('chTotals').innerHTML = `<span class="st off">${esc(e.message)}</span>`;
+        drawCanvas(null);
+      }
+    }
+
+    function showChart(open) {
+      byId('chartModal').hidden = !open;
+      if (window.parent !== window) window.parent.postMessage({ type: 'holai-modal', open }, '*');
+      if (!open) chDev = null;
+    }
+
+    function drawCanvas(j) {
+      chData = j && j.series && j.series.length ? j : null;
+      drawChartBase();
+      drawHover();
+    }
+
+    function drawChartBase() {
+      const j = chData;
+      const cv = byId('chCanvas');
+      const ctxr = cv.getContext('2d');
+      const W = cv.width;
+      const H = cv.height;
+      const light = document.documentElement.classList.contains('light');
+      ctxr.clearRect(0, 0, W, H);
+      ctxr.fillStyle = light ? '#fff' : '#0d0d14';
+      ctxr.fillRect(0, 0, W, H);
+      if (!j || !j.series || !j.series.length) {
+        ctxr.fillStyle = light ? '#444' : '#889';
+        ctxr.font = '13px sans-serif';
+        ctxr.fillText(t('CH_NO_DATA'), W / 2 - 40, H / 2);
+        return;
+      }
+      if (j.series.length === 1) {
+        const half = Math.max(j.bucketMs / 2, 5 * 60000);
+        const [t0p, v0] = j.series[0];
+        j.series = [[t0p - half, v0], [t0p + half, v0]];
+      }
+      const padL = 58;
+      const padB = 30;
+      const padT = 12;
+      const padR = 58;
+      const color = light ? '#222' : '#dfe3f2';
+      const gridC = light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)';
+      const kwDiv = j.kind === 'power' && sUnitCurve === ' kW' ? 1000 : 1;
+      const vals = j.series.map((p) => p[1] / kwDiv);
+      const t0 = j.series[0][0];
+      const t1 = j.series[j.series.length - 1][0];
+      const yMin = Math.min(0, ...vals);
+      const yMax = Math.max(...vals) || 1;
+
+      const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (W - padL - padR);
+      const Y = (v) => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * (H - padT - padB);
+      ctxr._X = X;
+      ctxr._t0 = t0;
+      ctxr._t1 = t1;
+      ctxr._Y = Y;
+      ctxr._kwDiv = kwDiv;
+
+      ctxr.strokeStyle = gridC;
+      ctxr.fillStyle = color;
+      ctxr.font = '10.5px monospace';
+      for (let i = 0; i <= 4; i++) {
+        const v = yMin + ((yMax - yMin) * i) / 4;
+        const y = Y(v);
+        ctxr.beginPath();
+        ctxr.moveTo(padL, y);
+        ctxr.lineTo(W - padR, y);
+        ctxr.stroke();
+        ctxr.fillText(fmtNum(v), 4, y + 3);
+      }
+      const ticks = Math.min(6, j.series.length - 1);
+      for (let i = 0; i <= ticks; i++) {
+        const frac = i / ticks;
+        const t = t0 + (t1 - t0) * frac;
+        const x = X(t);
+        ctxr.fillText(fmtStamp(t, j.bucketMs), Math.min(W - 70, Math.max(4, x - 24)), H - 10);
+      }
+      ctxr.strokeStyle = light ? '#2352a8' : '#7fa4ff';
+      ctxr.lineWidth = 1.6;
+      ctxr.beginPath();
+      j.series.forEach((p, i) => { const x = X(p[0]); const y = Y(p[1] / kwDiv); if (!i) ctxr.moveTo(x, y); else ctxr.lineTo(x, y); });
+      ctxr.stroke();
+      if (j.cumulative && j.cumulative.length > 1 && j.kind !== 'sensor') {
+        const cMax = Math.max(...j.cumulative.map((p) => p[1]), 1e-9);
+        ctxr.strokeStyle = light ? '#c96a1c' : '#f0a860';
+        ctxr.setLineDash([4, 4]);
+        ctxr.beginPath();
+        j.cumulative.forEach((p, i) => {
+          const x = X(p[0]);
+          const y = padT + (1 - p[1] / cMax) * (H - padT - padB);
+          if (!i) ctxr.moveTo(x, y); else ctxr.lineTo(x, y);
+        });
+        ctxr.stroke();
+        ctxr.setLineDash([]);
+        ctxr.fillStyle = light ? '#c96a1c' : '#f0a860';
+        ctxr.fillText(fmtNum(cMax), W - padR + 4, padT + 10);
+        ctxr.fillText('Σ', W - padR + 4, padT + 22);
+      }
+    }
+
+    function drawHover() {
+      const j = chData;
+      const cv = byId('chCanvas');
+      if (!j || !j.series || j.series.length < 2) return;
+      const mx = cv._mx;
+      if (mx === undefined || mx === null) return;
+      const ctxr = cv.getContext('2d');
+      const light = document.documentElement.classList.contains('light');
+      const X = ctxr._X;
+      if (!X) return;
+      const t1 = ctxr._t1;
+      const t0 = ctxr._t0;
+      const mt = t0 + ((mx - 58) / Math.max(1, X(t1) - 58)) * (t1 - t0);
+      let best = 0;
+      let bestD = Infinity;
+      j.series.forEach((p, i) => {
+        const d = Math.abs(p[0] - mt);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      const p = j.series[best];
+      const x = X(p[0]);
+      const kwDiv = ctxr._kwDiv || 1;
+      const val = p[1] / kwDiv;
+      const lineC = light ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.35)';
+      ctxr.save();
+      ctxr.strokeStyle = lineC;
+      ctxr.setLineDash([3, 3]);
+      ctxr.beginPath();
+      ctxr.moveTo(x, 12);
+      ctxr.lineTo(x, cv.height - 30);
+      ctxr.stroke();
+      ctxr.setLineDash([]);
+      const label = `${fmtStamp(p[0], j.bucketMs)} · ${fmtNum(val)}${sUnitCurve}`;
+      ctxr.font = '11px monospace';
+      const w = ctxr.measureText(label).width + 12;
+      const bx = Math.min(cv.width - w - 4, Math.max(4, x - w / 2));
+      ctxr.fillStyle = light ? 'rgba(255,255,255,.94)' : 'rgba(20,22,34,.94)';
+      ctxr.strokeStyle = light ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.25)';
+      ctxr.beginPath();
+      if (ctxr.roundRect) ctxr.roundRect(bx, 2, w, 18, 5);
+      else ctxr.rect(bx, 2, w, 18);
+      ctxr.fill();
+      ctxr.stroke();
+      ctxr.fillStyle = light ? '#111' : '#eef0ff';
+      ctxr.fillText(label, bx + 6, 15);
+      ctxr.beginPath();
+      ctxr.arc(x, ctxr._Y(p[1] / kwDiv), 3, 0, Math.PI * 2);
+      ctxr.fillStyle = light ? '#2352a8' : '#7fa4ff';
+      ctxr.fill();
+      ctxr.restore();
+    }
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.id === 'chartModal') { showChart(false); return; }
+      const per = e.target.closest('#chPeriods button[data-days]');
+      if (per) {
+        chPeriod = Number(per.dataset.days);
+        renderPeriods();
+        await loadChart();
+      }
+    });
+    byId('chCode').addEventListener('change', () => loadChart());
+    byId('chCanvas').addEventListener('mousemove', (e) => {
+      const cv = e.target;
+      const rect = cv.getBoundingClientRect();
+      cv._mx = (e.clientX - rect.left) * (cv.width / rect.width);
+      drawChartBase();
+      drawHover();
+    });
+    byId('chCanvas').addEventListener('mouseleave', (e) => {
+      const cv = e.target;
+      cv._mx = null;
+      drawChartBase();
+    });
+    byId('chBucket').addEventListener('change', () => loadChart());
+    byId('chApply').onclick = () => { loadChart(); };
+    byId('chClose').onclick = () => showChart(false);
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    byId('save').onclick = () => saveConfig().catch((e) => msg(e.message, true));
+    byId('test').onclick = () => testCfg();
+    byId('clear').onclick = () => deleteConfig().catch((e) => msg(e.message, true));
+    byId('permitBtn').onclick = () => permitJoin();
+    byId('refresh').onclick = () => loadDevices().catch((e) => msg(e.message, true));
+    els.filter.addEventListener('input', () => renderDevices());
+    els.showOffline.addEventListener('change', () => renderDevices());
+
+    holaiT.ready.then(() => {
+      applyTheme();
+      loadConfig().catch((e) => msg(e.message, true));
+      loadDevices().catch(() => {});
+      loadScenes().catch(() => {});
+      setInterval(() => loadDevices().catch(() => {}), 15000);
+    });
+  </script>
+</body>
+</html>
