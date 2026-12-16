@@ -1,0 +1,54 @@
+# Z-Wave JS UI + MQTT broker sidecars for the "zwave" plugin.
+#
+# Normally you do NOT run this file by hand: the installer/doctor merges it
+# into the main stack (COMPOSE_FILE in .env — plugin compose autodiscovery),
+# so the services join the holai network and the plugin reaches the broker
+# as mqtt://mosquitto:1883 by default. Standalone for development:
+#   docker compose -f server/plugins/zwave/docker-compose.yml -p holai up -d
+#
+# zwave-js-ui needs the Z-Wave USB CONTROLLER passed through: adjust the
+# `devices:` mapping to your stick (the stable by-id path survives reboots;
+# the Z-Wave JS UI docs list supported controllers), e.g.:
+#   devices: ["/dev/serial/by-id/usb-0658_0284_…:/dev/zwave"]
+# First-start setup happens in the Z-Wave JS UI web frontend (port 8091 in
+# the container — published on 127.0.0.1:8098): select the serial port
+# /dev/zwave, then enable the MQTT gateway under Settings → MQTT with the
+# broker URL mqtt://mosquitto:1883 and topic prefix "zwave" (the plugin's
+# default base). After that pairing/renaming lives in that same frontend.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "1"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    logging: *logging
+    command: sh -c "printf 'listener 1883\nallow_anonymous true\npersistence false\n' > /mosquitto/config/mosquitto.conf && exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf"
+    ports:
+      - "127.0.0.1:1883:1883"   # only useful for bare-metal cores; inside the project the core reaches the service by name
+
+  zwave-js-ui:
+    image: zwavejs/zwave-js-ui:latest
+    restart: unless-stopped
+    logging: *logging
+    stop_signal: SIGINT
+    depends_on:
+      - mosquitto
+    environment:
+      # the UI image takes few env vars; the broker URL and the gateway
+      # settings are configured once in its web frontend (see the header)
+      - SESSION_SECRET=holai-zwave-js-ui-session
+      - TZ=UTC
+    devices:
+      - /dev/ttyUSB0:/dev/zwave     # ← ADJUST to your Z-Wave controller (see the header)
+    volumes:
+      - zwave-js-ui-data:/usr/src/app/store
+    ports:
+      - "127.0.0.1:8098:8091"       # optional: the Z-Wave JS UI web frontend (pairing, renames, gateway setup)
+
+volumes:
+  zwave-js-ui-data:

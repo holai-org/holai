@@ -373,6 +373,7 @@ write a numbered `migrations/0020-add-field.js` descriptor with
 | `composio` | cloud SaaS bridge: lazy ESM SDK load (`import('@composio/core')` from a CJS plugin), key-only OAuth handshakes on the Composio side, three-step agent gateway (kits/find/run) ([plugins/composio.md](plugins/composio.md)) |
 | `tuya` | zero-dependency cloud client: HMAC-signed REST (crypto primitives only), token cache + refresh, device cache + DP-code mapper in `warmup` tick, env/store merged credentials ([plugins/tuya.md](plugins/tuya.md)) |
 | `zigbee` | external-service integration over MQTT (`mqtt` npm dep): retained bridge announcements as the device cache, live state by subscription, JSON command mapper, join-permit management ([plugins/zigbee.md](plugins/zigbee.md)) |
+| `zwave` | external-service integration over MQTT (`mqtt` npm dep): the gateway's getNodes API as the device cache, live value topics (both topic modes) indexed to valueIds, value-write mapper over `/set` topics, inclusion management ([plugins/zwave.md](plugins/zwave.md)) |
 
 ## Gotchas (project conventions)
 

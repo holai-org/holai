@@ -1,0 +1,12 @@
+{
+  "name": "holai-plugin-zwave",
+  "version": "0.1.0",
+  "description": "holai plugin: Z-Wave devices (lights, sockets, switches, blinds, fans, thermostats, locks, sensors) via Z-Wave JS UI over an MQTT broker — live state, scenes, inclusion, history charts",
+  "keywords": [
+    "holai-plugin"
+  ],
+  "main": "index.js",
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  }
+}
