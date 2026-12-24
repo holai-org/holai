@@ -551,6 +551,8 @@ class CamerasPlugin {
           title: `Camera ${cam.name}`,
           body: back ? 'back online' : 'offline — the RTSP stream is unreachable',
         });
+        // the dedicated bus event — scenarios can bind a trigger to it
+        ctx.publish('cameras.status', { camera: cam.name, camId: cam.id, online: back });
         ctx.audit.append({
           userId: null,
           username: 'cameras-worker',
@@ -590,6 +592,17 @@ class CamerasPlugin {
         // moderate floor: a person on camera is the documented moderate case —
         // the phone shows it as a notification, matching rules can raise it
         ctx.publish('notify', { by: 'camera', priority: 'moderate', title: `Camera ${cam.name}`, body: `${labels} detected` });
+        // the dedicated detection event on the bus — scenarios bind their
+        // event triggers to this (e.g. person detection → light when home)
+        ctx.publish('cameras.detect', {
+          camera: cam.name,
+          camId: cam.id,
+          labels,
+          objects: event.objects,
+          clip: event.clip,
+          snapshot: event.snapshot,
+          ts: event.ts,
+        });
         res.json({ ok: true });
       } },
 

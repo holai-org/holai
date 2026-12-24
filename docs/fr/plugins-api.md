@@ -48,7 +48,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -57,6 +62,24 @@ paquet npm == `version` du manifest ; la première installation et chaque
 **nouveau scope** demandent l'approbation de l'admin
 ([marketplace.md](marketplace.md)). `minRole` s'applique aux appels du
 tool pour chaque utilisateur.
+
+Le champ facultatif `"events"` declare les evenements du bus que publie
+votre plugin (`ctx.publish` — voir le tableau ctx plus bas) : un tableau de
+chaines "type" ou d'objets {type, label} (le label est une breve note en
+anglais, comme les titres de widgets). Chaque entree peut aussi porter
+`fields` — les chemins du payload qui valent la peine d'etre matches, comme
+chaines "path" ou objets {path, label}. Un champ peut aussi suggerer SUR
+QUOI matcher : des `values` statiques (booleens/enumerations) ou un
+pointeur `valuesFrom` vers votre propre tool de liste read-only —
+{tool, args?, list?, pick?} — ainsi l'editeur propose des noms VIVANTS
+(noms de scenarios, de cameras, de modeles), pas des devinettes. Le core
+les liste dans `GET /api/v1/plugins`, et l'editeur de scenarios pre-remplit
+a partir de ces declarations plus le trafic recent du bus les trois
+autocompletions — le champ **Event type**, les chemins de match de payload
+et leurs valeurs — ainsi un utilisateur peut cabler "votre evenement ->
+une action" sans lire votre code. Nommez les types d'evenements
+`<plugin>.<quoi>` (`cameras.detect`, `orbit.location`) et gardez des
+payloads plats et documentes sur la page du plugin.
 
 Un champ de manifest de plus que le plugin backup comprend :
 `"backup": { "include": ["vault"] }` — des noms de répertoires

@@ -20,7 +20,12 @@ Login
 ```
 
 1. **Login** — nazwa użytkownika/hasło → JWT; rola decyduje o widocznych
-   ekranach i dostępnych narzędziach. Wygasła sesja jest obsłużona przy KAŻDYM żądaniu: 401 wylogowuje użytkownika, otwiera ekran logowania i pokazuje planszę „sesja wygasła” — żadna strona nie zostaje w nieskończonym ładowaniu
+   ekranach i dostępnych narzędziach. Wygasła sesja jest obsłużona przy
+   KAŻDYM żądaniu, ale pojedynczy 401 sam z siebie nie wyrzuca
+   użytkownika: aplikacja najpierw ponownie pyta `/auth/me` z tym samym
+   tokenem — dopiero naprawdę martwa sesja wylogowuje, otwiera ekran
+   logowania i pokazuje planszę „sesja wygasła” z nazwą żądania, które ją
+   urwało — żadna strona nie zostaje w nieskończonym ładowaniu.
 2. **Dashboard** — siatka widżetów na układzie 4-kolumnowym (2 na telefonach,
    szerokie widżety dopasowują się do węższej siatki). Nad siatką trzyma się
    na stałe **pasek systemowy** (pulsujące punkty zdrowia rdzenia / STT /

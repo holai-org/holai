@@ -19,6 +19,25 @@ function check(name, cond, extra) {
     console.log(`ok ${name}`);
   }
 }
+const fs = require('fs');
+const path = require('path');
+
+// the manifest must declare exactly the bus events index.js publishes —
+// the scenarios editor builds its Event type/field/value autocompletes
+// from these declarations
+{
+  const { validateManifest } = require('../src/core/manifest');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/matter/manifest.json'), 'utf8'));
+  const v = validateManifest(manifest);
+  check('matter manifest validates (with events)', v.errors.length === 0, v.errors && v.errors.join('; '));
+  const declared = (manifest.events || []).map((e) => e.type).sort();
+  check('matter manifest declares matter.device/value/join', JSON.stringify(declared) === JSON.stringify(["matter.device","matter.join","matter.value"]), declared);
+  const dev = (manifest.events || []).find((e) => e.type === 'matter.device');
+  const nf = (dev?.fields || []).find((f) => f.path === 'name');
+  const vf = nf?.valuesFrom || null;
+  check('matter device-name values come from its own devices list', vf
+    && vf.tool === 'matter' && vf.list === 'data.devices' && vf.pick === 'name', vf);
+}
 
 // ---------- fake WebSocket client ----------
 

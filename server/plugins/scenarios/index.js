@@ -3,11 +3,13 @@
  *  A scenario watches input data — device readings from the device plugins
  *  (the provider convention: tool action `devices` → `data.devices[]` rows
  *  with `id`/`name`/`status`, tool action `control` → `{device, command,
- *  value, outlet}`) and the wall clock — and runs an action cascade when
- *  its conditions hold. Triggers: device-condition transitions, daily /
- *  interval schedules, manual (voice phrase / dashboard button). The
- *  engine is an in-process timer tick (the orbit scheduler pattern); all
- *  persistent state lives in ctx.sqlStore.
+ *  value, outlet}`), the wall clock, or ANY event on the home event bus
+ *  (`ctx.on` — event triggers fire the moment a matching event flows by)
+ *  — and runs an action cascade when its conditions hold. Triggers:
+ *  event payloads, device-condition transitions, daily / interval
+ *  schedules, manual (voice phrase / dashboard button). The engine is an
+ *  in-process timer tick (the orbit scheduler pattern); all persistent
+ *  state lives in ctx.sqlStore.
  */
 
 const crypto = require('crypto');
@@ -19,6 +21,9 @@ const MAX_WAIT_S = 300;
 const MAX_FOR_S = 3600;
 const MAX_COOLDOWN_S = 86400;
 const MAX_CHAIN_DEPTH = 3;
+const MAX_MATCHES = 10;
+const MAX_EV_HOPS = 8;       // event types a cascade may hop through
+const MAX_RECENT_EVENTS = 30; // the ring the `events` action / picker reads
 const PROVIDER_TTL_MS = 60 * 1000;
 
 /** sensor attribute families — the well-known DP code sets, so scenarios
@@ -68,6 +73,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'device "{name}" is not known to provider "{provider}" — closest: {list}',
     CREATE_ATTR_MISS: 'device "{device}" reports no "{attr}" — it has: {codes}',
     CREATE_PROVIDER_QUIET: 'provider "{provider}" answered nothing — the scenario is saved, but the device could not be verified',
+    CREATE_BAD_EVENT: 'an event trigger needs an event type like "cameras.detect"',
+    CREATE_BAD_MATCH: 'a payload match needs {path, op, value} — op is one of {ops}',
+    CREATE_EVENT_LOOP: 'event loop rejected — "{event}" would flow back into this scenario\'s own trigger chain ({chain})',
+    EVENTS_TITLE: 'Recent events on the bus: ',
+    NO_EVENTS: 'No events have flowed through the bus yet.',
     FIRE_PUSH: 'Scenario "{name}" fired',
     INVALID_TIME: 'invalid time "{t}" (use HH:MM)',
   },
@@ -100,6 +110,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'устройство «{name}» провайдеру «{provider}» неизвестно — похожие: {list}',
     CREATE_ATTR_MISS: 'у «{device}» нет показателя «{attr}» — есть: {codes}',
     CREATE_PROVIDER_QUIET: 'провайдер «{provider}» ничего не ответил — сценарий сохранён, но устройство проверить не удалось',
+    CREATE_BAD_EVENT: 'триггеру-событию нужен тип события вида «cameras.detect»',
+    CREATE_BAD_MATCH: 'сопоставлению нагрузки нужны {path, op, value} — op из {ops}',
+    CREATE_EVENT_LOOP: 'событийная петля отклонена — «{event}» втекает обратно в цепочку триггеров самого сценария ({chain})',
+    EVENTS_TITLE: 'Недавние события на шине: ',
+    NO_EVENTS: 'Через шину пока не протекло ни одного события.',
     FIRE_PUSH: 'Сработал сценарий «{name}»',
     INVALID_TIME: 'неверное время «{t}» (формат ЧЧ:ММ)',
   },
@@ -132,6 +147,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'el dispositivo «{name}» no es conocido por «{provider}» — más cercanos: {list}',
     CREATE_ATTR_MISS: '«{device}» no reporta «{attr}» — tiene: {codes}',
     CREATE_PROVIDER_QUIET: 'el proveedor «{provider}» no respondió — el escenario se guardó, pero el dispositivo no se pudo verificar',
+    CREATE_BAD_EVENT: 'un trigger de evento necesita un tipo como «cameras.detect»',
+    CREATE_BAD_MATCH: 'una coincidencia de payload necesita {path, op, value} — op de {ops}',
+    CREATE_EVENT_LOOP: 'bucle de eventos rechazado — «{event}» volvería a la propia cadena de triggers de este escenario ({chain})',
+    EVENTS_TITLE: 'Eventos recientes en el bus: ',
+    NO_EVENTS: 'Aún no ha fluido ningún evento por el bus.',
     FIRE_PUSH: 'Se activó el escenario «{name}»',
     INVALID_TIME: 'hora inválida «{t}» (usa HH:MM)',
   },
@@ -164,6 +184,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'Gerät „{name}" ist dem Provider „{provider}" unbekannt — am nächsten: {list}',
     CREATE_ATTR_MISS: '„{device}" meldet kein „{attr}" — vorhanden: {codes}',
     CREATE_PROVIDER_QUIET: 'Provider „{provider}" antwortete nicht — das Szenario ist gespeichert, aber das Gerät konnte nicht geprüft werden',
+    CREATE_BAD_EVENT: 'ein Ereignis-Auslöser braucht einen Ereignistyp wie „cameras.detect“',
+    CREATE_BAD_MATCH: 'ein Payload-Match braucht {path, op, value} — op aus {ops}',
+    CREATE_EVENT_LOOP: 'Ereignisschleife abgelehnt — „{event}“ würde zurück in die eigene Auslöser-Kette dieses Szenarios fließen ({chain})',
+    EVENTS_TITLE: 'Letzte Ereignisse auf dem Bus: ',
+    NO_EVENTS: 'Noch ist kein Ereignis durch den Bus geflossen.',
     FIRE_PUSH: 'Szenario „{name}" hat ausgelöst',
     INVALID_TIME: 'ungültige Zeit „{t}" (HH:MM)',
   },
@@ -196,6 +221,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'urządzenie „{name}" jest nieznane dostawcy „{provider}" — najbliższe: {list}',
     CREATE_ATTR_MISS: '„{device}" nie raportuje „{attr}" — ma: {codes}',
     CREATE_PROVIDER_QUIET: 'dostawca „{provider}" nie odpowiedział — scenariusz zapisano, ale urządzenia nie udało się zweryfikować',
+    CREATE_BAD_EVENT: 'wyzwalacz-zdarzenie potrzebuje typu zdarzenia jak „cameras.detect”',
+    CREATE_BAD_MATCH: 'dopasowanie ładunku potrzebuje {path, op, value} — op z {ops}',
+    CREATE_EVENT_LOOP: 'pętla zdarzeń odrzucona — „{event}” wpłynęłoby z powrotem do własnego łańcucha wyzwalaczy tego scenariusza ({chain})',
+    EVENTS_TITLE: 'Ostatnie zdarzenia na magistrali: ',
+    NO_EVENTS: 'Przez magistralę jeszcze nie przepłynęło żadne zdarzenie.',
     FIRE_PUSH: 'Scenariusz „{name}" zadziałał',
     INVALID_TIME: 'błędna godzina „{t}" (użyj HH:MM)',
   },
@@ -228,6 +258,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'l\'appareil « {name} » est inconnu du fournisseur « {provider} » — les plus proches : {list}',
     CREATE_ATTR_MISS: '« {device} » ne rapporte pas « {attr} » — il a : {codes}',
     CREATE_PROVIDER_QUIET: 'le fournisseur « {provider} » n\'a rien répondu — le scénario est enregistré, mais l\'appareil n\'a pas pu être vérifié',
+    CREATE_BAD_EVENT: 'un déclencheur d\'événement a besoin d\'un type comme « cameras.detect »',
+    CREATE_BAD_MATCH: 'une correspondance de payload a besoin de {path, op, value} — op parmi {ops}',
+    CREATE_EVENT_LOOP: 'boucle d\'événements refusée — « {event} » refluerait dans la propre chaîne de déclencheurs de ce scénario ({chain})',
+    EVENTS_TITLE: 'Événements récents sur le bus : ',
+    NO_EVENTS: 'Aucun événement n\'a encore coulé par le bus.',
     FIRE_PUSH: 'Le scénario « {name} » s\'est déclenché',
     INVALID_TIME: 'heure invalide « {t} » (utilisez HH:MM)',
   },
@@ -260,6 +295,11 @@ const PHRASES = {
     CREATE_DEVICE_MISS: 'apparaat „{name}" is onbekend bij provider „{provider}" — het dichtstbij: {list}',
     CREATE_ATTR_MISS: '„{device}" rapporteert geen „{attr}" — het heeft: {codes}',
     CREATE_PROVIDER_QUIET: 'provider „{provider}" antwoordde niets — het scenario is opgeslagen, maar het apparaat kon niet gecontroleerd worden',
+    CREATE_BAD_EVENT: 'een gebeurtenistrigger heeft een gebeurtenistype nodig als „cameras.detect”',
+    CREATE_BAD_MATCH: 'een payload-match heeft {path, op, value} nodig — op uit {ops}',
+    CREATE_EVENT_LOOP: 'gebeurtenislus geweigerd — „{event}” zou terugvloeien naar de eigen triggerketting van dit scenario ({chain})',
+    EVENTS_TITLE: 'Recente gebeurtenissen op de bus: ',
+    NO_EVENTS: 'Er is nog geen gebeurtenis door de bus gevloeid.',
     FIRE_PUSH: 'Scenario „{name}" is afgegaan',
     INVALID_TIME: 'ongeldige tijd „{t}" (gebruik HH:MM)',
   },
@@ -282,6 +322,9 @@ const pad2 = (n) => String(n).padStart(2, '0');
 class ScenariosPlugin {
   constructor() {
     this.timer = null;
+    this.unsubBus = null;   // event-bus subscription (ctx.on) — stop() unhooks
+    this.events = [];       // recent ring: {type, ts, plugin, sample} — the
+                            // `events` action / trigger picker's source
     this.snapshot = { at: 0, rows: [], providers: [], empty: true };
     this.armed = new Map();   // scenario id → armedSince ms (condition holds since)
     this.running = new Set(); // scenario ids with a cascade in flight
@@ -290,9 +333,16 @@ class ScenariosPlugin {
     this._sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
+  /** stop(): the core calls it on unload — clear the tick timer and unhook
+   *  the bus subscription so a disabled engine stays silent */
+  stop() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.unsubBus) { this.unsubBus(); this.unsubBus = null; }
+  }
+
   /** fire in the background, tracked so tests (and a shutdown) can wait */
-  spawn(ctx, s, reason) {
-    const p = this.fire(ctx, s, reason)
+  spawn(ctx, s, reason, depth = 0, opts = {}) {
+    const p = this.fire(ctx, s, reason, depth, opts)
       .catch((err) => ctx.logger.warn(`scenarios: fire "${s.name}": ${err.message}`));
     this.inflight.add(p);
     p.finally(() => this.inflight.delete(p));
@@ -315,16 +365,42 @@ class ScenariosPlugin {
 
   settings(ctx) {
     const d = ctx.sqlStore('settings').get('data') || {};
-    const providers = Array.isArray(d.providers) && d.providers.length
+    // empty list = AUTO: the registry asks every installed device plugin
+    // (an explicitly saved list narrows it — saved as [] again to reset)
+    const providers = Array.isArray(d.providers)
       ? d.providers.map((p) => String(p).trim()).filter(Boolean)
-      : ['tuya'];
+      : [];
     return { providers, checkSeconds: clamp(Number(d.checkSeconds) || 20, 10, 300) };
+  }
+
+  /** every installed plugin whose tool lists a `devices`/`players` action —
+   *  the auto provider set when the admin did not pin an explicit list.
+   *  The scenarios plugin itself is excluded (its own `devices` action
+   *  lists the registry — asking itself would duplicate every row). */
+  discoverProviders(ctx) {
+    try {
+      return Object.entries(ctx.plugins())
+        .filter(([name]) => name !== ctx.plugin)
+        .map(([name, p]) => {
+          const e = p.manifest?.parameters?.properties?.action;
+          if (!Array.isArray(e?.enum)) return null;
+          if (e.enum.includes('devices')) return { name, action: 'devices' };
+          if (e.enum.includes('players')) return { name, action: 'players' };
+          return null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return [{ name: 'tuya', action: 'devices' }]; // older core without ctx.plugins
+    }
   }
 
   saveSettings(ctx, patch) {
     const cur = this.settings(ctx);
     const next = {
-      providers: Array.isArray(patch.providers) && patch.providers.length
+      // an explicit empty list means AUTO (every installed device plugin) —
+      // only a missing key keeps the current value
+      providers: Array.isArray(patch.providers)
         ? patch.providers.map((p) => String(p).trim()).filter(Boolean)
         : cur.providers,
       checkSeconds: clamp(Number(patch.checkSeconds) || cur.checkSeconds, 10, 300),
@@ -349,6 +425,111 @@ class ScenariosPlugin {
     }, ms);
     this.timer.unref?.();
     ctx.logger.info(`scenarios: engine started (check every ${ms / 1000} s)`);
+    // event triggers: subscribe once (warmup may run start again — the
+    // subscription survives the timer restart). An older core without
+    // ctx.on keeps everything else working; only event triggers stay inert.
+    if (!this.unsubBus) {
+      if (typeof ctx.on === 'function') {
+        this.unsubBus = ctx.on((ev) => {
+          try { this.onEvent(ctx, ev); } catch (err) {
+            ctx.logger.warn(`scenarios event dispatch: ${err.message}`);
+          }
+        });
+      } else {
+        ctx.logger.warn('scenarios: event triggers inactive — this core has no ctx.on');
+      }
+    }
+  }
+
+  /* ---------------- event triggers (the bus consumer side) ---------------- */
+
+  /** an event type: exact ("cameras.detect") or trailing-wildcard
+   *  ("cameras.*"); `*` may only terminate after a dot */
+  isEventType(t) {
+    const s = String(t || '').trim();
+    if (!s || s.length > 80) return false;
+    const bare = s.endsWith('.*') ? s.slice(0, -2) : s;
+    return /^[A-Za-z0-9_.-]+$/.test(bare);
+  }
+
+  /** does a trigger's event pattern match a flowing event type */
+  evMatches(pattern, type) {
+    const p = String(pattern || '').trim();
+    return p.endsWith('.*') ? String(type).startsWith(p.slice(0, -1)) : p === String(type);
+  }
+
+  /** read a dot path from an object ('camera', 'objects.0.label') —
+   *  undefined when anything along the way is missing */
+  evPath(obj, path) {
+    let cur = obj;
+    for (const part of String(path || '').trim().split('.')) {
+      if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
+      cur = cur[part];
+    }
+    return cur;
+  }
+
+  /** safe sample of an event for the recent ring (JSON-clone; falls back
+   *  to the bare type when the payload is not round-trippable) */
+  evSample(ev) {
+    try {
+      const s = JSON.parse(JSON.stringify(ev));
+      return JSON.stringify(s).length > 2000 ? { type: ev.type, ts: ev.ts } : s;
+    } catch {
+      return { type: ev.type, ts: ev.ts };
+    }
+  }
+
+  /** every bus event lands here: record it in the recent ring, then
+   *  dispatch to every enabled scenario with a matching event trigger */
+  onEvent(ctx, ev) {
+    if (!ev || typeof ev !== 'object' || typeof ev.type !== 'string') return;
+    this.events.unshift({ type: ev.type, ts: ev.ts || null, plugin: ev.plugin || null, sample: this.evSample(ev) });
+    this.events.splice(MAX_RECENT_EVENTS);
+    const list = this.load(ctx).filter((s) => s.enabled !== false && s.trigger?.type === 'event');
+    for (const s of list) {
+      this.evalEventScenario(ctx, s, ev)
+        .catch((err) => ctx.logger.warn(`scenarios: "${s.name}" event check: ${err.message}`));
+    }
+  }
+
+  /** one event-triggered scenario: pattern + payload matches, then the
+   *  same guards and cooldown as any other trigger. An event stamped with
+   *  a cascade lineage (`_scen`) that already includes THIS scenario is
+   *  its own echo — refused; a lineage deeper than the hop budget is
+   *  dropped too, so no publish path can close a loop. */
+  async evalEventScenario(ctx, s, ev) {
+    const trig = s.trigger;
+    if (!this.isEventType(trig.event) || !this.evMatches(trig.event, ev.type)) return;
+    const lin = Array.isArray(ev._scen) ? ev._scen.map(String) : [];
+    if (lin.includes(s.id)) {
+      ctx.logger.warn(`scenarios: "${s.name}" event loop refused (${ev.type} already carries this scenario's lineage)`);
+      return;
+    }
+    if (lin.length >= MAX_EV_HOPS) {
+      ctx.logger.warn(`scenarios: "${s.name}" event chain deeper than ${MAX_EV_HOPS} dropped`);
+      return;
+    }
+    for (const m of Array.isArray(trig.matches) ? trig.matches : []) {
+      const v = this.evPath(ev, m.path);
+      if (v === undefined || !this.compare(v, m.op, m.value)) return;
+    }
+    // device guards need the registry — fetch it only when one exists
+    if ((s.conditions || []).some((c) => !c.window)) {
+      let rows = [];
+      try { rows = (await this.registry(ctx)).rows; } catch { /* no rows — guards fail honest */ }
+      const now = new Date(this._now());
+      for (const c of s.conditions || []) {
+        if (!this.evalGuard(c, rows, now).ok) return;
+      }
+    }
+    const cooldown = clamp(Number(s.cooldownSeconds) ?? 300, 0, MAX_COOLDOWN_S) * 1000;
+    if (s.lastFiredAt && this._now() - Date.parse(s.lastFiredAt) < cooldown) return;
+    this.spawn(ctx, s, `event ${ev.type}`, 0, {
+      vars: ev,
+      evChain: [ev.type],
+      schain: [...lin, s.id],
+    });
   }
 
   /* ---------------- device registry (provider snapshots) ---------------- */
@@ -359,18 +540,22 @@ class ScenariosPlugin {
     if (!force && this.snapshot.rows.length && this._now() - this.snapshot.at < PROVIDER_TTL_MS) {
       return this.snapshot;
     }
-    const { providers } = this.settings(ctx);
+    const { providers: stored } = this.settings(ctx);
+    // an explicitly saved list pins the providers; empty (the default) = auto
+    const provs = stored.length
+      ? stored.map((name) => ({ name, action: 'devices' }))
+      : this.discoverProviders(ctx);
     const rows = [];
     const live = [];
     const failed = [];
-    for (const p of providers) {
+    for (const p of provs) {
       try {
-        const res = await ctx.callTool(p, { action: 'devices' });
+        const res = await ctx.callTool(p.name, { action: p.action });
         const list = res?.success === false ? [] : (res?.data?.devices || res?.data?.players || []);
-        if (!Array.isArray(list) || !list.length) { failed.push(p); continue; }
-        live.push(p);
+        if (!Array.isArray(list) || !list.length) { failed.push(p.name); continue; }
+        live.push(p.name);
         for (const d of list) rows.push({
-          provider: p,
+          provider: p.name,
           id: d.id ?? null,
           name: String(d.name || d.player_name || d.nickname || 'unknown'),
           type: d.type ?? null,
@@ -384,7 +569,7 @@ class ScenariosPlugin {
           scales: (d.scales && typeof d.scales === 'object') ? d.scales : {},
         });
       } catch {
-        failed.push(p);
+        failed.push(p.name);
       }
     }
     // a provider that answered nothing keeps its previous (stale) rows — a
@@ -487,6 +672,30 @@ class ScenariosPlugin {
     }
   }
 
+  /** payload templating: {{path}} in a string is replaced with the value
+   *  at that dot path of the triggering event; non-string values are
+   *  JSON-stringified; an unknown path stays visible as the literal token */
+  fill(str, vars) {
+    const s = String(str ?? '');
+    if (!vars || typeof vars !== 'object' || !s.includes('{{')) return s;
+    return s.replace(/\{\{([^{}]+)\}\}/g, (tok, raw) => {
+      const v = this.evPath(vars, raw.trim());
+      if (v === undefined) return tok;
+      return (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
+    });
+  }
+
+  /** deep version for tool args / event payloads: strings are templated,
+   *  objects and arrays are walked, everything else passes through */
+  fillDeep(value, vars) {
+    if (typeof value === 'string') return this.fill(value, vars);
+    if (Array.isArray(value)) return value.map((v) => this.fillDeep(v, vars));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.fillDeep(v, vars)]));
+    }
+    return value;
+  }
+
   /** a guard: device comparison or a time window; {ok, actual?, error?} */
   evalGuard(cond, rows, now) {
     if (cond.window) {
@@ -549,7 +758,11 @@ class ScenariosPlugin {
     if (s.lastFiredAt && this._now() - Date.parse(s.lastFiredAt) < cooldown) return;
     this.armed.delete(s.id); // must leave the zone to fire again
     const reason = `${trig.attribute} ${trig.op} ${trig.value} (now ${ev.actual})`;
-    this.spawn(ctx, s, reason);
+    // the reading travels as vars: {{device}}, {{attribute}}, {{value}} fill
+    // notify texts, event payloads and tool args in the cascade
+    this.spawn(ctx, s, reason, 0, {
+      vars: { provider: trig.provider, device: trig.device, attribute: trig.attribute, value: ev.actual },
+    });
   }
 
   evalScheduleScenario(ctx, s, now) {
@@ -594,8 +807,13 @@ class ScenariosPlugin {
    *  continues. Concurrent runs of the same scenario are folded. `depth`
    *  bounds scenario-runs-scenario chains (A → B → A must terminate);
    *  `dry` reports each step without executing anything and touches no
-   *  bookkeeping. */
-  async fire(ctx, s, reason = 'manual run', depth = 0, { dry = false } = {}) {
+   *  bookkeeping. `vars` is the triggering event (payload templating);
+   *  `evChain` lists the event types that produced this cascade — an
+   *  `event` action may not re-enter one of them (loop guard); `schain`
+   *  lists the scenario ids of the lineage — every publish from the
+   *  cascade (event AND notify actions) stamps it onto the event so a
+   *  scenario can never be re-triggered by its own cascade. */
+  async fire(ctx, s, reason = 'manual run', depth = 0, { dry = false, vars = null, evChain = [], schain = [] } = {}) {
     if (!dry && this.running.has(s.id)) return [];
     if (!dry) this.running.add(s.id);
     const results = [];
@@ -616,18 +834,39 @@ class ScenariosPlugin {
               action: 'control',
               device: a.device,
               command: a.command,
-              ...(a.value !== undefined ? { value: a.value } : {}),
+              ...(a.value !== undefined ? { value: typeof a.value === 'string' ? this.fill(a.value, vars) : a.value } : {}),
               ...(a.outlet !== undefined ? { outlet: a.outlet } : {}),
             });
             results.push({ step: i, type: 'device', device: a.device, command: a.command, ok: res?.success !== false, error: res?.success === false ? res.error : undefined });
           } else if (a.type === 'notify') {
-            if (dry) { results.push({ step: i, type: 'notify', text: String(a.text || '').slice(0, 500), dry: true }); continue; }
-            ctx.publish('notify', { message: String(a.text || '').slice(0, 500), source: ctx.plugin, kind: 'scenario' });
+            // the dry branch reports the TEMPLATED text — the debug report
+            // shows what would be sent, not the raw template
+            if (dry) { results.push({ step: i, type: 'notify', text: this.fill(String(a.text || ''), vars).slice(0, 500), dry: true }); continue; }
+            // notify lands on the SAME bus — stamp the lineage so the
+            // trigger side can refuse its own echo (loop guard)
+            ctx.publish('notify', {
+              message: this.fill(String(a.text || ''), vars).slice(0, 500),
+              source: ctx.plugin, kind: 'scenario',
+              _scen: [...schain, s.id],
+            });
             results.push({ step: i, type: 'notify' });
           } else if (a.type === 'tool') {
-            if (dry) { results.push({ step: i, type: 'tool', plugin: a.plugin, args: a.args || {}, dry: true }); continue; }
-            const res = await ctx.callTool(String(a.plugin || '').trim(), { ...(a.args || {}) });
+            if (dry) { results.push({ step: i, type: 'tool', plugin: a.plugin, args: this.fillDeep(a.args || {}, vars), dry: true }); continue; }
+            const res = await ctx.callTool(String(a.plugin || '').trim(), this.fillDeep(a.args || {}, vars));
             results.push({ step: i, type: 'tool', plugin: a.plugin, ok: res?.success !== false, error: res?.success === false ? res.error : undefined });
+          } else if (a.type === 'event') {
+            const evType = String(a.event || '').trim();
+            // the loop guards: never re-enter an event type already in this
+            // cascade's chain, and never hop deeper than the budget — both
+            // also refuse in a dry run, so the debug report shows them
+            if (!this.isEventType(evType)) { results.push({ step: i, type: 'event', error: 'the event action needs an event type like "cameras.detect"' }); continue; }
+            if (evChain.includes(evType)) { results.push({ step: i, type: 'event', event: evType, error: `event loop: "${evType}" is already in this cascade's chain` }); continue; }
+            if (evChain.length >= MAX_EV_HOPS) { results.push({ step: i, type: 'event', error: `event chain deeper than ${MAX_EV_HOPS}` }); continue; }
+            const payload = this.fillDeep((a.payload && typeof a.payload === 'object' && !Array.isArray(a.payload)) ? a.payload : {}, vars);
+            if (dry) { results.push({ step: i, type: 'event', event: evType, payload, dry: true }); continue; }
+            // the lineage stamp — the trigger side refuses its own echo
+            ctx.publish(evType, { ...payload, _scen: [...schain, s.id] });
+            results.push({ step: i, type: 'event', event: evType });
           } else if (a.type === 'scenario') {
             const all = this.load(ctx);
             const target = all.find((x) => x.id === a.name || norm(x.name) === norm(a.name));
@@ -640,7 +879,10 @@ class ScenariosPlugin {
             if (depth >= MAX_CHAIN_DEPTH) {
               results.push({ step: i, type: 'scenario', error: `scenario chain deeper than ${MAX_CHAIN_DEPTH}` });
             } else {
-              await this.fire(ctx, target, `chain from "${s.name}"`, depth + 1);
+              // the originating event's payload (vars), the event chain and
+              // the scenario lineage travel down the chain — the loop guard
+              // holds across every hop
+              await this.fire(ctx, target, `chain from "${s.name}"`, depth + 1, { vars, evChain, schain: [...schain, s.id] });
               results.push({ step: i, type: 'scenario', name: target.name });
             }
           } else {
@@ -686,17 +928,21 @@ class ScenariosPlugin {
     let regError = null;
     try { rows = (await this.registry(ctx)).rows; } catch (e) { regError = e.message; }
     const trig = s.trigger || { type: 'manual' };
+    const trigText = trig.type === 'event'
+      ? `event ${trig.event || '?'}${(Array.isArray(trig.matches) && trig.matches.length)
+        ? ` · ${trig.matches.map((m) => `${m.path} ${m.op} ${JSON.stringify(m.value)}`).join(', ')}` : ''}`
+      : trig.type === 'condition'
+        ? `${trig.device || '?'} · ${trig.attribute || '?'} ${trig.op || '?'} ${trig.value ?? ''}${Number(trig.forSeconds) > 0 ? ` (hold ${trig.forSeconds}s)` : ''}`
+        : trig.type === 'schedule'
+          ? (trig.kind === 'daily'
+            ? `${trig.time || '?'}${Array.isArray(trig.weekdays) && trig.weekdays.length ? ` (${trig.weekdays.join(',')})` : ''}`
+            : `every ${trig.minutes || '?'} min`)
+          : 'manual';
     const report = {
       dry: true,
       trigger: {
         type: trig.type,
-        text: trig.type === 'condition'
-          ? `${trig.device || '?'} · ${trig.attribute || '?'} ${trig.op || '?'} ${trig.value ?? ''}${Number(trig.forSeconds) > 0 ? ` (hold ${trig.forSeconds}s)` : ''}`
-          : trig.type === 'schedule'
-            ? (trig.kind === 'daily'
-              ? `${trig.time || '?'}${Array.isArray(trig.weekdays) && trig.weekdays.length ? ` (${trig.weekdays.join(',')})` : ''}`
-              : `every ${trig.minutes || '?'} min`)
-            : 'manual',
+        text: trigText,
       },
       guards: (s.conditions || []).map((c) => {
         const g = this.evalGuard(c, rows, now);
@@ -723,8 +969,31 @@ class ScenariosPlugin {
       });
     } else if (trig.type === 'schedule') {
       Object.assign(report.trigger, { lastFiredAt: s.lastFiredAt || null, lastFiredDay: s.lastFiredDay || null });
+    } else if (trig.type === 'event') {
+      // the most recent bus event matching the pattern that SATISFIES the
+      // payload matches (that is what "would it fire" means); when none
+      // does, the newest pattern match is shown with its failing filter.
+      // The found event feeds the dry cascade as the templating source.
+      const okMatches = (e) => !(Array.isArray(trig.matches) ? trig.matches : [])
+        .find((m) => { const v = this.evPath(e.sample, m.path); return v === undefined || !this.compare(v, m.op, m.value); });
+      const all = (this.events || []).filter((e) => this.isEventType(trig.event) && this.evMatches(trig.event, e.type));
+      const hit = all.find(okMatches) || all[0] || null;
+      Object.assign(report.trigger, {
+        seen: hit ? hit.ts : null,
+        sample: hit ? hit.sample : null,
+      });
+      if (hit) {
+        const bad = (Array.isArray(trig.matches) ? trig.matches : [])
+          .find((m) => { const v = this.evPath(hit.sample, m.path); return v === undefined || !this.compare(v, m.op, m.value); });
+        Object.assign(report.trigger, {
+          ok: !bad,
+          matchError: bad ? `payload ${bad.path} ${bad.op} ${JSON.stringify(bad.value)} does not hold` : null,
+        });
+        if (!bad) report.vars = hit.sample;
+      }
     }
-    report.actions = await this.fire(ctx, s, 'debug dry-run', 0, { dry: true });
+    report.actions = await this.fire(ctx, s, 'debug dry-run', 0, { dry: true, vars: report.vars || null });
+    delete report.vars;
     report.ok = !report.actions.some((r) => r.error)
       && (report.trigger.ok !== false)
       && report.guards.every((g) => g.ok);
@@ -772,7 +1041,7 @@ class ScenariosPlugin {
       errors.push(say(body.language, 'CREATE_DUP', { name }));
     }
     const trig = body.trigger && typeof body.trigger === 'object' ? body.trigger : null;
-    if (!trig || !['condition', 'schedule', 'manual'].includes(trig.type)) {
+    if (!trig || !['condition', 'schedule', 'manual', 'event'].includes(trig.type)) {
       errors.push(say(body.language, 'CREATE_BAD_TRIGGER'));
     } else if (trig.type === 'condition') {
       if (!trig.device || !trig.attribute || trig.op === undefined || !OPS.includes(trig.op)
@@ -793,6 +1062,15 @@ class ScenariosPlugin {
       } else {
         errors.push(say(body.language, 'CREATE_BAD_TRIGGER'));
       }
+    } else if (trig.type === 'event') {
+      if (!this.isEventType(trig.event)) errors.push(say(body.language, 'CREATE_BAD_EVENT'));
+      const matches = Array.isArray(trig.matches) ? trig.matches : [];
+      if (matches.length > MAX_MATCHES) errors.push(say(body.language, 'CREATE_BAD_MATCH', { ops: OPS.join(' ') }));
+      matches.forEach((m) => {
+        if (!m?.path || !OPS.includes(m.op) || m.value === undefined) {
+          errors.push(say(body.language, 'CREATE_BAD_MATCH', { ops: OPS.join(' ') }));
+        }
+      });
     }
     const actions = Array.isArray(body.actions) ? body.actions : [];
     if (!actions.length || actions.length > MAX_ACTIONS) {
@@ -804,6 +1082,7 @@ class ScenariosPlugin {
         || (a.type === 'wait' && a.seconds !== undefined)
         || (a.type === 'notify' && a.text)
         || (a.type === 'tool' && a.plugin)
+        || (a.type === 'event' && a.event)
         || (a.type === 'scenario' && a.name)
       );
       if (!ok) errors.push(say(body.language, 'CREATE_BAD_ACTION', { n: i + 1 }));
@@ -826,6 +1105,42 @@ class ScenariosPlugin {
    *  names) or warnings (provider answered nothing) */
   async verifyRefs(body, ctx) {
     const out = { errors: [], warnings: [] };
+    /* ---------- event-loop check (the save-time half) ----------
+     * The graph: node = event type; a saved scenario with an event trigger
+     * adds an edge trigger.type → each event action it publishes. The
+     * edited scenario must not close a cycle back to its OWN trigger
+     * events (or publish the event it triggers on). Saved scenarios are
+     * already cycle-free — every save passed this same check — so a plain
+     * DFS from the new publishes detects the only closable loops. */
+    const newTriggers = body.trigger?.type === 'event' ? [String(body.trigger.event || '').trim()] : [];
+    const newPublishes = [...new Set((body.actions || [])
+      .filter((a) => a?.type === 'event').map((a) => String(a.event || '').trim()))];
+    if (newTriggers.length && newPublishes.length) {
+      const edges = new Map(); // trigger type → published event types
+      for (const s of this.load(ctx).filter((x) => x.id !== body.id)) {
+        if (s.trigger?.type !== 'event') continue;
+        const pubs = [...new Set((s.actions || [])
+          .filter((a) => a?.type === 'event').map((a) => String(a.event || '').trim()))];
+        if (pubs.length) edges.set(s.trigger.event, pubs);
+      }
+      const seen = new Set();
+      const stack = [...newPublishes];
+      let loop = null;
+      while (stack.length && !loop) {
+        const t = stack.pop();
+        if (seen.has(t)) continue;
+        seen.add(t);
+        if (newTriggers.includes(t)) { loop = t; break; }
+        for (const n of edges.get(t) || []) stack.push(n);
+      }
+      if (loop) {
+        out.errors.push(say(body.language, 'CREATE_EVENT_LOOP', {
+          event: loop,
+          chain: [...seen, loop].join(' → '),
+        }));
+        return out;
+      }
+    }
     // scenario chains bind against the stored list (exact name/id) — the
     // scenario being edited itself is excluded (no self-run)
     const known = this.load(ctx).filter((x) => x.id !== body.id);
@@ -906,6 +1221,7 @@ class ScenariosPlugin {
       switch (args?.action) {
         case 'list': return await this.actList(ctx, lang);
         case 'devices': return await this.actDevices(ctx, lang);
+        case 'events': return this.actEvents(ctx, lang);
         case 'create': return await this.actCreate(args, ctx, lang);
         case 'run': return await this.actRun(args, ctx, lang);
         case 'enable': return this.actToggle(args, ctx, lang, true);
@@ -943,6 +1259,14 @@ class ScenariosPlugin {
       message: `${say(lang, 'DEVICES_TITLE')}${names.join(', ')}.`,
       data: { providers: reg.providers, devices: reg.rows },
     };
+  }
+
+  actEvents(ctx, lang) {
+    if (!this.events.length) {
+      return { success: true, message: say(lang, 'NO_EVENTS'), data: { events: [] } };
+    }
+    const rows = this.events.map((e) => `${e.type} (${e.plugin || 'core'}${e.ts ? `, ${e.ts}` : ''})`);
+    return { success: true, message: `${say(lang, 'EVENTS_TITLE')}${rows.join(', ')}.`, data: { events: this.events } };
   }
 
   async actCreate(args, ctx, lang) {
@@ -993,6 +1317,13 @@ class ScenariosPlugin {
     }
     if (a.type === 'wait') return { type: 'wait', seconds: clamp(Number(a.seconds) || 0, 0, MAX_WAIT_S) };
     if (a.type === 'notify') return { type: 'notify', text: String(a.text).slice(0, 500) };
+    if (a.type === 'event') {
+      return {
+        type: 'event',
+        event: String(a.event || '').trim().slice(0, 80),
+        payload: (a.payload && typeof a.payload === 'object' && !Array.isArray(a.payload)) ? a.payload : {},
+      };
+    }
     if (a.type === 'scenario') return { type: 'scenario', name: String(a.name || '').slice(0, 80) };
     return { type: 'tool', plugin: String(a.plugin).slice(0, 40), args: (a.args && typeof a.args === 'object') ? a.args : {} };
   }
@@ -1159,6 +1490,9 @@ class ScenariosPlugin {
       { method: 'GET', path: '/registry', role: 'user', handler: wrap(async (req, res) => {
         const reg = await this.registry(ctx, { force: req.query.refresh === '1' });
         res.json({ providers: reg.providers, devices: reg.rows });
+      }) },
+      { method: 'GET', path: '/events', role: 'user', handler: wrap(async (req, res) => {
+        res.json({ events: this.events });
       }) },
       { method: 'GET', path: '/settings', role: 'user', handler: wrap(async (req, res) => {
         res.json(this.settings(ctx));

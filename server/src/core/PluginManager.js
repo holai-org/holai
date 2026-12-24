@@ -14,7 +14,7 @@ const { withTimeout } = require('./util');
  * the audit log for every execution.
  */
 class PluginManager {
-  constructor({ config, audit, publish, getEnv, getHomeInfo, consent }) {
+  constructor({ config, audit, publish, getEnv, getHomeInfo, consent, bus }) {
     this.config = config;
     // AI permission gate (docs/architecture.md "AI permissions & consent"):
     // manifest `control` actions pass through consent — allow / ask / deny
@@ -22,6 +22,7 @@ class PluginManager {
     this.consent = consent || null;
     this.audit = audit;
     this.publish = publish;
+    this.bus = bus || null;
     this.getEnv = getEnv;
     this.getHomeInfo = getHomeInfo;
     this.tools = {};      // name -> manifest
@@ -35,6 +36,8 @@ class PluginManager {
     this.enabled = this.state.data; // name -> bool
     this.errors = {};     // name -> last load error
     this.httpRoutes = {}; // name -> null | [{ method, path, role, scope, handler }]
+    // per-plugin event-bus subscriptions (ctx.on) — name -> [unsubscribe]
+    this.eventListeners = {};
   }
 
   /** Toggle + persist the enabled state (routes/plugins.js). */
@@ -120,6 +123,10 @@ class PluginManager {
   }
 
   unload(name) {
+    // optional stop() — plugins with timers/subscriptions unhook cleanly
+    try { this.instances[name]?.instance?.stop?.(); } catch { /* never blocks unload */ }
+    for (const off of this.eventListeners[name] || []) off();
+    delete this.eventListeners[name];
     delete this.tools[name];
     delete this.instances[name];
     delete this.httpRoutes[name];
@@ -180,6 +187,18 @@ class PluginManager {
       }),
       // host-provided plugin API (works for npm-distributed plugins too):
       publish: (type, payload = {}) => this.publish(type, { plugin: name, ...payload }),
+      // event-bus consumer side: watch EVERY home event (the same objects
+      // the clients' websocket sees). The host unregisters listeners when
+      // the plugin is unloaded; the returned function unsubscribes earlier.
+      on: (fn) => {
+        if (typeof fn !== 'function' || !this.bus) return () => {};
+        const log = makeLogger(name);
+        const listener = (ev) => { try { fn(ev); } catch (err) { log.warn(`event listener: ${err.message}`); } };
+        this.bus.on('event', listener);
+        const off = () => { this.bus.off('event', listener); };
+        (this.eventListeners[name] = this.eventListeners[name] || []).push(off);
+        return off;
+      },
       /** short-lived admin machine JWT for plugin↔worker/internal calls */
       token: (ttl = '10m') => jwt.sign(
         { sub: `plugin-${name}`, username: `plugin-${name}`, role: 'admin', scopes: ['*'] },
@@ -207,6 +226,13 @@ class PluginManager {
         minRole: m?.permissions?.minRole || null,
         hasUi: Boolean(m?.ui?.entry),
         ui: m?.ui?.entry ? { title: m.ui.title || name, entry: m.ui.entry } : null,
+        // bus events the plugin declares it publishes — the scenarios
+        // editor's "Event type" autocomplete is built from these
+        events: m?.events || [],
+        // the tool's `action` enum — the scenarios editor lists every
+        // plugin with a devices/players action as a provider even when
+        // its backend is down (honest empty device list, not silence)
+        toolActions: m?.parameters?.properties?.action?.enum || [],
         hasRoutes: Boolean(this.httpRoutes[name]),
         error: this.errors[name] || null,
       };

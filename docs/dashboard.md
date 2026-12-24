@@ -20,7 +20,11 @@ Login
 ```
 
 1. **Login** — username/password → JWT; role determines visible screens and
-   available tools. An expired session is handled on ANY request: a 401 signs the user out, lands on the login screen and shows a "session has expired" notice — no page is left spinning.
+   available tools. An expired session is handled on ANY request, but a single
+   401 never throws the user out on its own: the app first re-asks
+   `/auth/me` with the same token — only a genuinely dead session signs the
+   user out, lands on the login screen and shows a "session has expired"
+   notice naming the request that ended it — no page is left spinning.
 2. **Dashboard** — a widget grid on a 4-column layout (2 on phones, wide
    widgets clamp to the narrower row height scheme). A fixed **system bar**
    sits on top of the grid (pulsing core / STT / TTS health dots — the pulse

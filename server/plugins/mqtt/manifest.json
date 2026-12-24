@@ -72,6 +72,84 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "mqtt.device",
+      "label": "an MQTT device changed state (switched on/off …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "device name",
+          "valuesFrom": {
+            "tool": "mqtt",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "mqtt",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "mqtt.value",
+      "label": "an MQTT sensor reported a reading (temperature, humidity …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "reading label (e.g. temperature, humidity)"
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "mqtt",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "mqtt.learn",
+      "label": "an RF learn window found unknown signals",
+      "fields": [
+        {
+          "path": "count",
+          "label": "how many new signals were learned"
+        }
+      ]
+    },
+    {
+      "type": "mqtt.publish",
+      "label": "a raw MQTT publish went out",
+      "fields": [
+        {
+          "path": "topic",
+          "label": "topic that was published to"
+        },
+        {
+          "path": "payload",
+          "label": "payload that was published"
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "control",

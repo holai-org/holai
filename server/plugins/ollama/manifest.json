@@ -38,6 +38,37 @@
     ],
     "minRole": "user"
   },
+  "events": [
+    {
+      "type": "ollama.pull",
+      "label": "model download progress (started / % / done / error)",
+      "fields": [
+        {
+          "path": "model",
+          "label": "model name",
+          "valuesFrom": {
+            "tool": "ollama",
+            "args": {
+              "action": "models"
+            },
+            "list": "data.models"
+          }
+        },
+        {
+          "path": "pct",
+          "label": "download progress 0-100"
+        },
+        {
+          "path": "status",
+          "label": "done / error",
+          "values": [
+            "done",
+            "error"
+          ]
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "install",

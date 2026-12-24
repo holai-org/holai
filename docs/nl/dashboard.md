@@ -20,7 +20,12 @@ Login
 ```
 
 1. **Login** — gebruikersnaam/wachtwoord → JWT; de rol bepaalt zichtbare
-   schermen en beschikbare tools. Een verlopen sessie wordt bij ELKE request afgehandeld: een 401 meldt de gebruiker af, landt op het loginscherm en toont een melding „sessie verlopen” — geen enkele pagina blijft eeuwig laden
+   schermen en beschikbare tools. Een verlopen sessie wordt bij ELKE
+   request afgehandeld, maar één enkele 401 gooit de gebruiker niet uit
+   eigen beweging: de app vraagt eerst opnieuw `/auth/me` met hetzelfde
+   token — pas een echt dode sessie meldt de gebruiker af, landt op het
+   loginscherm en toont een melding „sessie verlopen” met de request die
+   haar beëindigde — geen enkele pagina blijft eeuwig laden.
 2. **Dashboard** — een widgetraster op een indeling van 4 kolommen (2 op
    telefoons, brede widgets passen zich aan de smallere trama aan). Boven
    het raster staat vast een **systeembalk** (pulserende health-punten

@@ -48,6 +48,68 @@
     ],
     "minRole": "user"
   },
+  "events": [
+    {
+      "type": "cameras.detect",
+      "label": "person/vehicle/pet seen by a camera (clip + snapshot)",
+      "fields": [
+        {
+          "path": "camera",
+          "label": "camera name (e.g. front door)",
+          "valuesFrom": {
+            "tool": "cameras",
+            "args": {
+              "action": "list"
+            },
+            "list": "data.cameras",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "labels",
+          "label": "comma-joined detected labels (person, car …)"
+        },
+        {
+          "path": "objects.0.label",
+          "label": "label of the first detected object (person, car, pet …)"
+        },
+        {
+          "path": "clip",
+          "label": "clip id — present only when a clip was recorded"
+        },
+        {
+          "path": "snapshot",
+          "label": "snapshot id — present only when a snapshot was saved"
+        }
+      ]
+    },
+    {
+      "type": "cameras.status",
+      "label": "a camera went online/offline",
+      "fields": [
+        {
+          "path": "camera",
+          "label": "camera name",
+          "valuesFrom": {
+            "tool": "cameras",
+            "args": {
+              "action": "list"
+            },
+            "list": "data.cameras",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "online",
+          "label": "true/false — the camera just went online or offline",
+          "values": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  ],
   "widgets": [
     {
       "id": "last-motion",

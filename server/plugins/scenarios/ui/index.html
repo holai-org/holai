@@ -54,6 +54,23 @@
     html.light .chip { border-color: hsl(240 6% 70%); }
     [hidden] { display: none !important; }
     .muted:empty { display: none; }
+    /* custom autocomplete — the native datalist popup is browser-drawn
+       (white even in dark mode, unstyleable); these dropdowns follow the
+       page theme, filter as you type and scroll past a max height */
+    .ac { position: relative; }
+    .ac-list {
+      position: absolute; top: calc(100% + 3px); left: 0; right: 0; min-width: 240px;
+      max-height: 240px; overflow-y: auto; z-index: 80;
+      background: hsl(240 6% 13%); border: 1px solid hsl(240 6% 32%); border-radius: 10px;
+      padding: 4px; box-shadow: 0 10px 26px hsl(0 0% 0% / 0.5); font-size: 13px;
+    }
+    .ac-list:empty { display: none; }
+    .ac-item { padding: 6px 9px; border-radius: 7px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
+    .ac-item .v { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; white-space: nowrap; }
+    .ac-item .h { opacity: 0.6; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ac-item.active, .ac-item:hover { background: hsl(240 6% 22%); }
+    html.light .ac-list { background: hsl(0 0% 100%); border-color: hsl(240 6% 80%); box-shadow: 0 10px 26px hsl(240 6% 40% / 0.25); }
+    html.light .ac-item.active, html.light .ac-item:hover { background: hsl(240 6% 92%); }
   </style>
 </head>
 <body>
@@ -108,6 +125,7 @@
           <select id="edTriggerType">
             <option value="manual" data-i18n="TRG_MANUAL">manual</option>
             <option value="condition" data-i18n="TRG_CONDITION">device condition</option>
+            <option value="event" data-i18n="TRG_EVENT">event on the bus</option>
             <option value="daily" data-i18n="TRG_DAILY">daily at</option>
             <option value="interval" data-i18n="TRG_INTERVAL">every N min</option>
           </select>
@@ -132,6 +150,17 @@
         </div>
         <div class="grow" id="trgIntervalBox" hidden>
           <div class="narrow"><label class="lbl" for="edMinutes" data-i18n="LBL_MINUTES">Every (min)</label><input id="edMinutes" type="number" min="1" max="1440" value="30" /></div>
+        </div>
+        <div class="grow" id="trgEventBox" hidden>
+          <div class="row" style="margin:0;">
+            <div class="grow">
+              <label class="lbl" for="edEvent" data-i18n="LBL_EVENT">Event type</label>
+              <input id="edEvent" autocomplete="off" data-i18n-ph="PH_EVENT" placeholder="cameras.detect" />
+            </div>
+          </div>
+          <label class="lbl" style="margin-top:6px;" data-i18n="LBL_MATCHES">Payload matches (optional)</label>
+          <div id="edMatches"></div>
+          <button class="act small" id="btnAddMatch" data-i18n="BTN_ADD_MATCH">+ match</button>
         </div>
       </div>
       <label class="chk" style="display:flex; gap:5px; align-items:center; margin:6px 0 0; font-size:12px; opacity:0.75; cursor:pointer;">
@@ -245,6 +274,11 @@
       if (tr.type === 'condition') {
         return `${tr.device || '?'} · ${tr.attribute || '?'} ${tr.op || '?'} ${tr.value ?? ''}${Number(tr.forSeconds) > 0 ? ` · ${t('SUM_FOR')} ${tr.forSeconds}s` : ''}`;
       }
+      if (tr.type === 'event') {
+        const ms = (Array.isArray(tr.matches) && tr.matches.length)
+          ? ` · ${tr.matches.map((m) => `${m.path} ${m.op} ${m.value}`).join(', ')}` : '';
+        return `${t('TRG_EVENT')} ${tr.event || '?'}${ms}`;
+      }
       if (tr.type === 'schedule') {
         if (tr.kind === 'daily') {
           const days = Array.isArray(tr.weekdays) && tr.weekdays.length ? ` · ${tr.weekdays.join(',')}` : '';
@@ -264,6 +298,7 @@
       if (a.type === 'wait') return `${t('SUM_WAIT')}: ${a.seconds}s`;
       if (a.type === 'notify') return `${t('SUM_NOTIFY')}: ${a.text}`;
       if (a.type === 'tool') return `${t('SUM_TOOL')}: ${a.plugin}`;
+      if (a.type === 'event') return `${t('SUM_EVENT')}: ${a.event}`;
       if (a.type === 'scenario') return `${t('SUM_SCENARIO')}: ${a.name}`;
       return a.type;
     }
@@ -285,6 +320,10 @@
         if (rep.trigger.cooldownLeftS > 0) lines.push(`  ${t('DBG_COOLDOWN')}: ${rep.trigger.cooldownLeftS}s`);
       } else if (rep.trigger.type === 'schedule' && rep.trigger.lastFiredAt) {
         lines.push(`  ${t('SUM_LAST')}: ${fmtTime(rep.trigger.lastFiredAt)}`);
+      } else if (rep.trigger.type === 'event') {
+        if (!rep.trigger.sample) lines.push(`  ✗ ${t('DBG_NO_EVENTS')}`);
+        else if (rep.trigger.matchError) lines.push(`  ✗ ${rep.trigger.matchError}`);
+        else lines.push(`  ✓ ${t('DBG_HOLDS')}`);
       }
       for (const g of rep.guards || []) {
         const txt = g.kind === 'window'
@@ -300,6 +339,7 @@
         else if (a.type === 'wait') txt = `${t('SUM_WAIT')}: ${a.seconds}s`;
         else if (a.type === 'notify') txt = `${t('SUM_NOTIFY')}: ${a.text || ''}`;
         else if (a.type === 'tool') txt = `${t('SUM_TOOL')}: ${a.plugin}`;
+        else if (a.type === 'event') txt = `${t('SUM_EVENT')}: ${a.event || ''}${a.payload && Object.keys(a.payload).length ? ` ${JSON.stringify(a.payload)}` : ''}`;
         else if (a.type === 'scenario') txt = `${t('SUM_SCENARIO')}: ${a.name}`;
         else txt = a.type || '?';
         lines.push(`${mark} ${n + 1}. ${a.dry && !rep.live ? `${t('DBG_WOULD')}: ` : ''}${txt}${a.error ? ` — ${a.error}` : ''}`);
@@ -367,7 +407,12 @@
     /* ---------- editor ---------- */
 
     function providerOptions(sel) {
-      const provs = [...new Set([...registry.providers, ...registry.devices.map((d) => d.provider), 'tuya'])];
+      const provs = [...new Set([
+        ...registry.providers,
+        ...registry.devices.map((d) => d.provider),
+        ...deviceProviders,
+        'tuya', // legacy cores without the /plugins toolActions
+      ])].sort();
       sel.innerHTML = provs.map((p) => `<option>${esc(p)}</option>`).join('');
     }
 
@@ -377,6 +422,11 @@
       let opts = devicesOf(provider).filter((d) => showOffline || d.online);
       if (controllable) opts = opts.filter((d) => Array.isArray(d.commands) && d.commands.length);
       let html = opts.map((d) => `<option>${esc(d.name)}${d.online ? '' : ` (${t('ST_OFFLINE')})`}</option>`).join('');
+      if (!html.length && !current) {
+        // the provider is listed but answered nothing (backend down / no
+        // devices) — say so instead of a silently empty dropdown
+        html = `<option value="" disabled>${esc(t('NO_DEVICES_HERE'))}</option>`;
+      }
       const names = opts.map((d) => d.name);
       if (current && !names.includes(current)) html += `<option>${esc(current)}</option>`;
       sel.innerHTML = html;
@@ -513,6 +563,11 @@
         return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_NOTIFY'))}</span>
           <input class="atext grow" placeholder="${esc(t('PH_NOTIFY'))}" /></div>`;
       }
+      if (kind === 'event') {
+        return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_EVENT'))}</span>
+          <input class="aevent" autocomplete="off" placeholder="my.event" style="width:150px;" />
+          <input class="apayload grow" data-i18n-ph="PH_EVENT_PAYLOAD" placeholder='{"camera": "{{camera}}"}' /></div>`;
+      }
       if (kind === 'scenario') {
         return `<div class="row" style="margin:0;"><span class="chip">${esc(t('SUM_SCENARIO'))}</span>
           <select class="ascen grow"></select></div>`;
@@ -522,8 +577,8 @@
         <input class="aargs grow" placeholder='{"action":"list"}' /></div>`;
     }
 
-    function addActionRow(container, a) {
-      const kind = a?.type || 'device';
+    function addActionRow(container, a, forcedKind = null) {
+      const kind = forcedKind || a?.type || 'device';
       const wrap = document.createElement('div');
       wrap.style.cssText = 'border:1px solid hsl(240 6% 26%);border-radius:10px;padding:8px;margin:4px 0;';
       wrap.innerHTML = `${actionRowHtml(kind)}
@@ -574,6 +629,12 @@
         wrap.querySelector('.asec').value = a?.seconds ?? 10;
       } else if (kind === 'notify') {
         wrap.querySelector('.atext').value = a?.text || '';
+      } else if (kind === 'event') {
+        const aev = wrap.querySelector('.aevent');
+        aev.value = a?.event || '';
+        // the event action publishes back to the bus — same type suggestions
+        attachAutocomplete(aev, () => [...evTypesKnown].map(([ty, label]) => ({ value: ty, hint: label })));
+        wrap.querySelector('.apayload').value = a?.payload && Object.keys(a.payload).length ? JSON.stringify(a.payload) : '';
       } else if (kind === 'scenario') {
         const sel = wrap.querySelector('.ascen');
         const others = scenarios.filter((x) => x.id !== $('editor').dataset.id);
@@ -621,6 +682,11 @@
       }
       if (wrap.querySelector('.asec')) return { type: 'wait', seconds: Number(wrap.querySelector('.asec').value) || 0 };
       if (wrap.querySelector('.atext')) return { type: 'notify', text: wrap.querySelector('.atext').value.trim() };
+      if (wrap.querySelector('.aevent')) {
+        let payload = {};
+        try { payload = JSON.parse(wrap.querySelector('.apayload').value || '{}'); } catch { payload = {}; }
+        return { type: 'event', event: wrap.querySelector('.aevent').value.trim(), payload };
+      }
       if (wrap.querySelector('.ascen')) return { type: 'scenario', name: wrap.querySelector('.ascen').value };
       let args = {};
       try { args = JSON.parse(wrap.querySelector('.aargs').value || '{}'); } catch { args = {}; }
@@ -634,12 +700,16 @@
       $('edPhrases').value = (sc?.phrases || []).join(', ');
       const tr = sc?.trigger || { type: 'manual' };
       $('edTriggerType').value = tr.type === 'condition' ? 'condition'
+        : tr.type === 'event' ? 'event'
         : tr.type === 'schedule' && tr.kind === 'daily' ? 'daily'
         : tr.type === 'schedule' ? 'interval' : 'manual';
       $('edFor').value = tr.forSeconds || 0;
       $('edTime').value = tr.time || '22:00';
       weekdays = (Array.isArray(tr.weekdays) && tr.weekdays.length) ? tr.weekdays.map(Number) : [1, 2, 3, 4, 5, 6, 7];
       $('edMinutes').value = tr.minutes || 30;
+      $('edEvent').value = tr.event || '';
+      $('edMatches').innerHTML = '';
+      (Array.isArray(tr.matches) ? tr.matches : []).forEach((m) => addMatchRow(m));
       wireCondition({
         provEl: $('edProvider'),
         devEl: $('edDevice'),
@@ -683,6 +753,190 @@
       $('trgCondBox').hidden = v !== 'condition';
       $('trgDailyBox').hidden = v !== 'daily';
       $('trgIntervalBox').hidden = v !== 'interval';
+      $('trgEventBox').hidden = v !== 'event';
+    }
+
+    /* ---------- payload match rows (event triggers) ---------- */
+
+    function addMatchRow(m) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'border:1px solid hsl(240 6% 26%);border-radius:10px;padding:8px;margin:4px 0;';
+      wrap.innerHTML = `<div class="row" style="margin:0;">
+          <input class="mpath" autocomplete="off" data-i18n-ph="PH_MATCH_PATH" placeholder="camera" style="width:130px;" />
+          <select class="mop narrow">${['>', '<', '>=', '<=', '==', '!='].map((o) => `<option>${o}</option>`).join('')}</select>
+          <input class="mval" autocomplete="off" data-i18n-ph="PH_MATCH_VAL" placeholder="Front door" />
+        </div>
+        <button class="act small danger" style="margin-top:6px;">✕</button>`;
+      wrap.querySelector('button.danger').onclick = () => wrap.remove();
+      const mpath = wrap.querySelector('.mpath');
+      const mval = wrap.querySelector('.mval');
+      mpath.value = m?.path || '';
+      wrap.querySelector('.mop').value = ['>', '<', '>=', '<=', '==', '!='].includes(m?.op) ? m.op : '==';
+      const v = m?.value;
+      mval.value = (v !== undefined && typeof v !== 'object') ? String(v) : (v !== undefined ? JSON.stringify(v) : '');
+      // themed autocomplete rows: the path suggestions follow the event
+      // type in the trigger editor, the value suggestions follow the path
+      attachAutocomplete(mpath, () => (evFields.get($('edEvent').value.trim()) || [])
+        .map((f) => ({ value: f.path, hint: f.label || '' })));
+      attachAutocomplete(mval, async () => {
+        const vals = await valuesFor($('edEvent').value.trim(), mpath.value.trim());
+        return vals.map((x) => ({ value: String(x), hint: '' }));
+      });
+      $('edMatches').appendChild(wrap);
+    }
+
+    const readMatchRow = (wrap) => {
+      const raw = wrap.querySelector('.mval').value.trim();
+      let value;
+      if (raw !== '') {
+        const num = Number(raw);
+        value = Number.isFinite(num) && /^-?\d/.test(raw) ? num : (raw === 'true' || raw === 'false' ? raw === 'true' : raw);
+      }
+      return { path: wrap.querySelector('.mpath').value.trim(), op: wrap.querySelector('.mop').value, value };
+    };
+
+    const recentEvents = []; // event types the bus has actually seen (hint source)
+
+    // plugins that expose a devices/players tool action — the provider
+    // dropdown lists them ALL (even with a dead backend, the honest empty
+    // device list beats a plugin the user cannot see at all)
+    let deviceProviders = [];
+
+    // ---- custom autocomplete -------------------------------------------------
+    // the native datalist popup is browser-drawn (white even in dark mode,
+    // unstyleable, unfiltered) — this themed dropdown replaces it: filters
+    // as you type, ArrowUp/Down + Enter/Escape, mouse, opens on focus.
+    // options() returns [{value, hint}] and MAY be async (live names).
+    function attachAutocomplete(input, options) {
+      const wrap = document.createElement('div');
+      wrap.className = 'ac';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      const list = document.createElement('div');
+      list.className = 'ac-list';
+      wrap.appendChild(list);
+      let items = [], open = false, active = -1, seq = 0, quiet = false;
+
+      const place = () => {
+        // fixed to the viewport (not the modal's scroll area — a scrolled
+        // modal would clip an absolute list): anchored to the input rect,
+        // flipped above the input when there is no room below
+        const r = input.getBoundingClientRect();
+        list.style.position = 'fixed';
+        list.style.left = `${r.left}px`;
+        list.style.width = `${Math.max(r.width, 240)}px`;
+        list.style.right = '';
+        if (window.innerHeight - r.bottom < 270 && r.top > 270) {
+          list.style.top = '';
+          list.style.bottom = `${window.innerHeight - r.top + 3}px`;
+        } else {
+          list.style.bottom = '';
+          list.style.top = `${r.bottom + 3}px`;
+        }
+      };
+      const close = () => { open = false; list.innerHTML = ''; active = -1; };
+      const highlight = () => {
+        [...list.children].forEach((el, i) => el.classList.toggle('active', i === active));
+        const el = list.children[active];
+        if (el) el.scrollIntoView({ block: 'nearest' });
+      };
+      const render = () => {
+        const f = input.value.trim().toLowerCase();
+        const shown = items.filter((it) => !f
+          || it.value.toLowerCase().includes(f)
+          || (it.hint || '').toLowerCase().includes(f)).slice(0, 200);
+        active = -1;
+        list.innerHTML = shown.map((it) =>
+          `<div class="ac-item" data-v="${esc(it.value)}"><span class="v">${esc(it.value)}</span>${it.hint ? `<span class="h">${esc(it.hint)}</span>` : ''}</div>`
+        ).join('');
+        open = shown.length > 0;
+        if (!open) { close(); return; }
+        place();
+        for (const el of list.children) {
+          el.onmousedown = (e) => { e.preventDefault(); pick(el.dataset.v); }; // mousedown beats blur
+        }
+      };
+      const pick = (v) => {
+        quiet = true; // the synthetic input event below must not re-open the list
+        input.value = v;
+        close();
+        // the editor reacts to the chosen value exactly as if it was typed
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        quiet = false;
+      };
+      const refresh = async () => {
+        const my = ++seq;
+        try { items = await options(); } catch { items = []; }
+        if (my !== seq) return; // a newer open superseded this fetch
+        render();
+      };
+      input.addEventListener('focus', refresh);
+      input.addEventListener('input', () => { if (!quiet) render(); });
+      input.addEventListener('blur', () => setTimeout(close, 120)); // backstop; mousedown already handles clicks
+      document.addEventListener('scroll', () => { if (open) place(); }, true); // the editor modal scrolls under a fixed list
+      input.addEventListener('keydown', (e) => {
+        if (!open) { if (e.key === 'ArrowDown') refresh(); return; }
+        const n = list.children.length;
+        if (e.key === 'ArrowDown' && n) { active = (active + 1) % n; highlight(); e.preventDefault(); }
+        else if (e.key === 'ArrowUp' && n) { active = (active - 1 + n) % n; highlight(); e.preventDefault(); }
+        else if (e.key === 'Enter') { if (active >= 0 && list.children[active]) { e.preventDefault(); pick(list.children[active].dataset.v); } }
+        else if (e.key === 'Escape') { close(); e.stopPropagation(); }
+      });
+    }
+
+    // the event-type suggestions (module scope — the trigger field AND the
+    // event-action field share them): filled by loadAll
+    const evTypesKnown = new Map(); // type → label hint
+
+    // match-path suggestions per event type — filled by loadAll (declared
+    // manifest fields + core events + paths seen in ring samples)
+    let evFields = new Map(); // type → [{path, label}]
+
+    /** flattens a sample payload into dot paths (arrays indexed at 0:
+     *  objects.0.label); the machine-only `_scen` lineage stamp is never
+     *  suggested to users */
+    function payloadPaths(v, prefix, out) {
+      if (prefix && !prefix.includes('_scen')) out.add(prefix);
+      if (Array.isArray(v)) {
+        if (v.length && v[0] && typeof v[0] === 'object') payloadPaths(v[0], `${prefix}.0`, out);
+      } else if (v && typeof v === 'object') {
+        for (const [k, val] of Object.entries(v)) payloadPaths(val, prefix ? `${prefix}.${k}` : k, out);
+      }
+    }
+
+    // ---- match-VALUE suggestions -------------------------------------------
+    // a field may declare static `values` (booleans/enums) or a `valuesFrom`
+    // pointer ({tool, args, list, pick}) — the editor calls that read-only
+    // tool and offers the live names (scenario names, camera names, models)
+    const evValsCache = new Map(); // "type|path" → {at, vals} (10 s TTL)
+    const dotGet = (obj, pth) => pth.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+
+    async function valuesFor(type, pth) {
+      const key = `${type}|${pth}`;
+      const f = (evFields.get(type) || []).find((x) => x.path === pth);
+      if (f && Array.isArray(f.values)) return f.values.slice(0, 50);
+      const hit = evValsCache.get(key);
+      if (hit && Date.now() - hit.at < 10000) return hit.vals; // names go stale — 10 s
+      let vals = [];
+      if (f && f.valuesFrom) {
+        try {
+          const res = await fetch(`/api/v1/tools/${encodeURIComponent(f.valuesFrom.tool)}`, {
+            method: 'POST', headers: headers(), body: JSON.stringify(f.valuesFrom.args || {}),
+          });
+          if (res.ok) {
+            let items = await res.json();
+            if (f.valuesFrom.list) items = dotGet(items, f.valuesFrom.list);
+            if (!Array.isArray(items)) items = items ? [items] : [];
+            vals = [...new Set(items
+              .map((it) => (f.valuesFrom.pick ? dotGet(it, f.valuesFrom.pick) : it))
+              .filter((v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+              .map(String))].slice(0, 50);
+          }
+        } catch { /* tool unreachable — no suggestions */ }
+      }
+      evValsCache.set(key, { at: Date.now(), vals });
+      return vals;
     }
 
     function collectScenario() {
@@ -702,6 +956,12 @@
         trigger = { type: 'schedule', kind: 'daily', time: $('edTime').value || '22:00', weekdays: [...weekdays].sort() };
       } else if (kind === 'interval') {
         trigger = { type: 'schedule', kind: 'interval', minutes: Number($('edMinutes').value) || 30 };
+      } else if (kind === 'event') {
+        trigger = {
+          type: 'event',
+          event: $('edEvent').value.trim(),
+          matches: [...$('edMatches').children].map(readMatchRow).filter((m) => m.path),
+        };
       } else {
         trigger = { type: 'manual' };
       }
@@ -735,7 +995,48 @@
       }
     };
     $('btnAddCond').onclick = () => addCondRow($('edConds'), null);
-    $('btnAddAction').onclick = () => addActionRow($('edActions'), null);
+    // the action-type menu — the engine runs SIX step kinds (device, wait,
+    // notify, event, scenario, tool), but "+ action" could only ever ADD a
+    // device row; this menu offers them all (labels reuse the SUM_* keys)
+    const ACTION_KINDS = ['device', 'wait', 'notify', 'event', 'scenario', 'tool'];
+    let actionMenu = null;
+    const closeActionMenu = () => { actionMenu?.remove(); actionMenu = null; };
+    function openActionMenu() {
+      if (actionMenu) { closeActionMenu(); return; }
+      const btn = $('btnAddAction');
+      const r = btn.getBoundingClientRect();
+      const menu = document.createElement('div');
+      menu.className = 'ac-list';
+      menu.style.position = 'fixed';
+      menu.style.left = `${r.left}px`;
+      menu.style.top = `${r.bottom + 4}px`;
+      menu.style.minWidth = '230px';
+      menu.style.maxHeight = 'none';
+      menu.innerHTML = ACTION_KINDS.map((k) =>
+        `<div class="ac-item" data-k="${k}"><span class="v">${esc(t(`SUM_${k.toUpperCase()}`))}</span></div>`
+      ).join('');
+      for (const el of menu.children) {
+        el.onmousedown = (e) => {
+          e.preventDefault();
+          closeActionMenu();
+          addActionRow($('edActions'), null, el.dataset.k);
+        };
+      }
+      document.body.appendChild(menu);
+      actionMenu = menu;
+      // outside click / Escape closes (mousedown beats the button's blur)
+      setTimeout(() => {
+        document.addEventListener('mousedown', function onDoc(e) {
+          if (actionMenu && !actionMenu.contains(e.target)) { closeActionMenu(); document.removeEventListener('mousedown', onDoc); }
+        }, { capture: true, once: false });
+      }, 0);
+      document.addEventListener('keydown', function onKey(e) {
+        if (e.key === 'Escape') { closeActionMenu(); document.removeEventListener('keydown', onKey); }
+      }, { capture: true });
+    }
+    $('btnAddAction').onclick = openActionMenu;
+    $('btnAddMatch').onclick = () => addMatchRow(null);
+    attachAutocomplete($('edEvent'), () => [...evTypesKnown].map(([ty, label]) => ({ value: ty, hint: label })));
     $('btnNew').onclick = () => openEditor(null);
     $('btnCancel').onclick = () => { $('editor').hidden = true; };
     // debug: dry (default) evaluates and reports without executing anything;
@@ -783,11 +1084,78 @@
 
     async function loadAll() {
       try {
-        const [sc, rg, st] = await Promise.all([api('/scenarios'), api('/registry'), api('/settings')]);
+        const [sc, rg, st, evs] = await Promise.all([api('/scenarios'), api('/registry'), api('/settings'), api('/events').catch(() => ({ events: [] }))]);
         scenarios = sc.scenarios || [];
         registry = rg;
         settings = st;
-        $('setProviders').value = (settings.providers || []).join(', ');
+        recentEvents.splice(0, recentEvents.length, ...(evs.events || []));
+        // the event-type suggestions (shared by the trigger + event action):
+        // 1. events plugins DECLARE in their manifest ("events" field) —
+        //    they exist even before anything ever flowed by,
+        // 2. the two core events every home has (translated hints),
+        // 3. everything the recent ring actually saw — a plugin without a
+        //    declaration still shows up once it has published something
+        evTypesKnown.clear();
+        evFields = new Map();
+        let plugins = [];
+        try {
+          const res = await fetch('/api/v1/plugins', { headers: headers() });
+          if (res.ok) plugins = await res.json();
+        } catch { /* older core / not signed in — ring only */ }
+        // every plugin with a devices/players action is a scenario provider —
+        // listed even when its backend is currently unreachable (the
+        // scenarios plugin's own devices action is a registry view, not a
+        // device source — excluded)
+        deviceProviders = (Array.isArray(plugins) ? plugins : [])
+          .filter((p) => p.name !== 'scenarios')
+          .filter((p) => Array.isArray(p.toolActions) && (p.toolActions.includes('devices') || p.toolActions.includes('players')))
+          .map((p) => p.name);
+        for (const p of Array.isArray(plugins) ? plugins : []) {
+          for (const e of p.events || []) {
+            const ty = typeof e === 'string' ? e : e?.type;
+            if (ty && !evTypesKnown.has(ty)) evTypesKnown.set(ty, (e && typeof e === 'object' && e.label) || '');
+            // declared payload fields → the match-path autocomplete
+            if (ty && e && typeof e === 'object' && Array.isArray(e.fields)) {
+              evFields.set(ty, e.fields.map((f) => typeof f === 'string'
+                ? { path: f }
+                : {
+                    path: f?.path,
+                    label: f?.label || '',
+                    values: Array.isArray(f?.values) ? f.values : undefined,
+                    valuesFrom: f?.valuesFrom && typeof f.valuesFrom === 'object' ? f.valuesFrom : undefined,
+                  }));
+            }
+          }
+        }
+        if (!evTypesKnown.has('notify')) evTypesKnown.set('notify', t('EV_NOTIFY'));
+        if (!evTypesKnown.has('tool.call')) evTypesKnown.set('tool.call', t('EV_TOOLCALL'));
+        if (!evFields.has('notify')) evFields.set('notify', [
+          { path: 'title' }, { path: 'body' }, { path: 'message' }, { path: 'kind' }, { path: 'source' },
+        ]);
+        if (!evFields.has('tool.call')) evFields.set('tool.call', [
+          { path: 'plugin' }, { path: 'username' }, { path: 'success' }, { path: 'durationMs' },
+        ]);
+        // ring samples: real paths the engine has actually seen — merged
+        // AFTER the declared fields (a nested key the manifest missed
+        // still shows up; `_scen` lineage stamps are never suggested)
+        const seenPaths = new Map();
+        for (const e of recentEvents) {
+          if (!e.type || !e.sample || typeof e.sample !== 'object') continue;
+          const out = new Set();
+          payloadPaths(e.sample, '', out);
+          const list = seenPaths.get(e.type) || [];
+          for (const pth of out) if (!list.includes(pth)) list.push(pth);
+          seenPaths.set(e.type, list);
+        }
+        for (const [ty, list] of seenPaths) {
+          const declared = evFields.get(ty) || [];
+          const have = new Set(declared.map((f) => f.path));
+          evFields.set(ty, [...declared, ...list.filter((pth) => !have.has(pth)).map((pth) => ({ path: pth, label: '' }))]);
+        }
+        const provList = (settings.providers || []).join(', ');
+        $('setProviders').value = provList;
+        // an empty list means AUTO — say so in the placeholder
+        $('setProviders').placeholder = provList ? t('PH_PROVIDERS') : t('PH_PROVIDERS_AUTO');
         $('setCheck').value = settings.checkSeconds || 20;
         render();
       } catch (e) {

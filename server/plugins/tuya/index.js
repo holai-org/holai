@@ -315,37 +315,45 @@ class TuyaPlugin {
   /** aggregate samples to {code, kind, unit, bucketMs, series, cumulative, total} */
   aggregate(samples, code, bucketMs, from, to, scale = 0) {
     const kind = this.kindOf(code);
+    let counterAcc = null; // counter kind: per-point counted deltas (raw units)
     // collect value points (spec/temperature scaling → real units)
     let points = samples
       .map((s) => [s[0], s[1][code]])
       .filter((p) => p[1] !== undefined && p[1] !== null && Number.isFinite(Number(p[1])))
       .map((p) => [p[0], Number(p[1])]);
     if (kind === 'counter') {
-      // Tuya meters wrap at 100 raw units — a drop near the top is a wrap,
-      // an abrupt drop from a low value is a device reset (count nothing).
-      // A big jump right after a wrap is a glitchy meter returning to its
-      // pinned total — drift back down to it instead of counting phantom units.
+      // Tuya meters wrap at 100 raw units. Accounting SUMS CLAMPED DELTAS:
+      // a drop near the wrap range is a wrap (the missing <100 counted),
+      // an abrupt drop from far above it is a device RESET (counts nothing
+      // — the new meter base carries on), small drift down is noise
+      // (adds 0). A level-difference would silently swallow everything
+      // accumulated before a reset.
       const unwrapped = [];
-      let prev = null, afterWrap = false, catchDown = false;
+      const accPts = []; // [t, counted-so-far] — raw units, parallel to unwrapped
+      let prev = null, carry = null, acc = 0, afterWrap = false, catchDown = false;
       for (const [t, v] of points) {
-        if (prev === null) { unwrapped.push([t, v]); prev = v; continue; }
+        if (prev === null) { prev = v; carry = v; unwrapped.push([t, v]); accPts.push([t, 0]); continue; }
         const d0 = v - prev;
-        let d = d0;
+        let counted, carryNext;
         if (catchDown) {
-          if (d >= 0) { d = 0; catchDown = false; } else catchDown = false;
+          counted = 0; carryNext = v; catchDown = false; afterWrap = false;
         } else if (d0 < 0) {
-          if (d0 < -50 && prev > 50) { d = d0 + 100; afterWrap = true; } // 100 → 1 wrap
-          else { d = d0; afterWrap = false; } // small drift down — follow the meter
-        } else if (afterWrap && d > 50) {
-          catchDown = true; // jump back to the pinned total right after a wrap
-          d = 0;
+          if (prev > 150) { counted = 0; carryNext = v; } // RESET — far above any wrap range
+          else if (d0 < -50 && prev > 50) { counted = d0 + 100; carryNext = carry + counted; afterWrap = true; } // WRAP
+          else { counted = d0; carryNext = carry + d0; afterWrap = false; } // small drift down — noise
+        } else if (afterWrap && d0 > 50) {
+          counted = 0; carryNext = carry; catchDown = true; // jump back to the pinned total right after a wrap
         } else {
-          afterWrap = false;
+          counted = d0; carryNext = carry + d0; afterWrap = false;
         }
-        prev += d;
-        unwrapped.push([t, prev]);
+        acc += Math.max(0, counted);
+        prev = v;
+        carry = carryNext;
+        unwrapped.push([t, carry]);
+        accPts.push([t, acc]);
       }
       points = unwrapped;
+      counterAcc = accPts;
     }
     points = points.map((p) => [p[0], scale ? p[1] / (10 ** scale) : scaleVal(code, p[1])]);
     // bucketing
@@ -374,14 +382,14 @@ class TuyaPlugin {
       }
       total = acc / 1000;
     } else if (kind === 'counter') {
-      // exact meter accounting: the unwrapped level at each bucket end vs
-      // the level at the first sample (bucket-averaged deltas would smooth
-      // the climbs away)
-      const first = points.length ? points[0][1] : null;
+      // the counted acc at each bucket's last sample, scaled like the
+      // points (counter scaling is a linear 10**scale — deltas scale with it)
+      const accByBucket = new Map();
+      for (const [t, a] of counterAcc) accByBucket.set(Math.floor((t - from) / bucketMs), a);
       for (const [k, b] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
-        cumulative.push([from + (k + 0.5) * bucketMs, first === null || b.last === null ? 0 : Math.max(0, b.last - first)]);
+        cumulative.push([from + (k + 0.5) * bucketMs, (accByBucket.get(k) ?? 0) / (10 ** scale)]);
       }
-      total = first === null || lastLevel === null ? 0 : Math.max(0, lastLevel - first);
+      total = counterAcc.length ? counterAcc[counterAcc.length - 1][1] / (10 ** scale) : 0;
     }
     return { kind, series, cumulative, total, min: series.length ? Math.min(...series.map((s) => s[1])) : null, max: series.length ? Math.max(...series.map((s) => s[1])) : null, avg: series.length ? series.reduce((a, s) => a + s[1], 0) / series.length : null };
   }

@@ -20,6 +20,25 @@ function check(name, cond, extra) {
     console.log(`ok ${name}`);
   }
 }
+const fs = require('fs');
+const path = require('path');
+
+// the manifest must declare exactly the bus events index.js publishes —
+// the scenarios editor builds its Event type/field/value autocompletes
+// from these declarations
+{
+  const { validateManifest } = require('../src/core/manifest');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/tuya/manifest.json'), 'utf8'));
+  const v = validateManifest(manifest);
+  check('tuya manifest validates (with events)', v.errors.length === 0, v.errors && v.errors.join('; '));
+  const declared = (manifest.events || []).map((e) => e.type).sort();
+  check('tuya manifest declares tuya.device/scene/value', JSON.stringify(declared) === JSON.stringify(["tuya.device","tuya.scene","tuya.value"]), declared);
+  const dev = (manifest.events || []).find((e) => e.type === 'tuya.device');
+  const nf = (dev?.fields || []).find((f) => f.path === 'name');
+  const vf = nf?.valuesFrom || null;
+  check('tuya device-name values come from its own devices list', vf
+    && vf.tool === 'tuya' && vf.list === 'data.devices' && vf.pick === 'name', vf);
+}
 
 function hmac(secret, s) {
   return crypto.createHmac('sha256', secret).update(s).digest('hex').toUpperCase();
@@ -444,6 +463,25 @@ function user(role = 'user') {
   res = fakeRes();
   await histRoute.handler({ user: user(), params: { id: 'dev-ac' }, query: { from: String(base - 600000 - 1000), to: String(base + 600000), bucket: '300000', code: 'add_ele' } }, res);
   check('counter deltas clamp on meter reset', Math.abs(res.body.total - 0.8) < 1e-9, String(res.body.total));
+  // wrap at 100 raw units: the drop 98→2 IS a wrap — the consumed
+  // 98→100→2 counts as 4, then +2 more
+  plugin.recordSamples(ctx, [
+    { id: 'dev-wrap', t: base - 300000, status: { add_ele: 98 } },
+    { id: 'dev-wrap', t: base, status: { add_ele: 2 } },
+    { id: 'dev-wrap', t: base + 300000, status: { add_ele: 4 } },
+  ]);
+  res = fakeRes();
+  await histRoute.handler({ user: user(), params: { id: 'dev-wrap' }, query: { from: String(base - 600000 - 1000), to: String(base + 600000), bucket: '300000', code: 'add_ele' } }, res);
+  check('counter wrap at 100 counts across the roll-over', Math.abs(res.body.total - 6) < 1e-9, String(res.body.total));
+  // noise drift down adds nothing, the recovery after it is honest
+  plugin.recordSamples(ctx, [
+    { id: 'dev-noise', t: base - 300000, status: { add_ele: 40 } },
+    { id: 'dev-noise', t: base, status: { add_ele: 38 } },
+    { id: 'dev-noise', t: base + 300000, status: { add_ele: 41 } },
+  ]);
+  res = fakeRes();
+  await histRoute.handler({ user: user(), params: { id: 'dev-noise' }, query: { from: String(base - 600000 - 1000), to: String(base + 600000), bucket: '300000', code: 'add_ele' } }, res);
+  check('counter noise drift down adds nothing', Math.abs(res.body.total - 3) < 1e-9, String(res.body.total));
   // scaled temperature/humidity ints (247 → 24.7°, 1250 → 12.5%)
   plugin.recordSamples(ctx, [
     { id: 'dev-lock', t: base - 300000, status: { va_temperature: 247, va_humidity: 1250 } },

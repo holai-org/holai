@@ -11,11 +11,26 @@ export class ApiError extends Error {
  *  to the login screen and the toast helper suppresses the error UI. */
 export const SESSION_EXPIRED = 'SESSION_EXPIRED';
 
-async function expireSession() {
+async function expireSession(failedPath: string) {
+  // one 401 must not throw the user out: re-ask /auth/me with the SAME
+  // token — only a genuinely dead session logs out. A flaky 401 from a
+  // proxy hiccup or a single broken endpoint keeps the user signed in.
+  try {
+    const token = localStorage.getItem('holai_token');
+    const res = await fetch('/api/v1/auth/me', {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    if (res.ok) return; // token still valid — the 401 came from elsewhere
+  } catch {
+    return; // core unreachable — no reason to drop a working session
+  }
   // lazy import — avoids the api ↔ stores module cycle at load time
   const { logout } = await import('./stores');
   // the login screen explains WHY the user was thrown out (once)
-  try { sessionStorage.setItem('session_expired', '1'); } catch { /* private mode */ }
+  try {
+    sessionStorage.setItem('session_expired', '1');
+    sessionStorage.setItem('session_expired_path', failedPath);
+  } catch { /* private mode */ }
   logout();
   window.location.hash = '#/';
 }
@@ -45,7 +60,7 @@ async function request(
     // ("/auth/login" 401 stays visible: wrong-password feedback)
     if (res.status === 401 && path !== '/auth/login') {
       message = SESSION_EXPIRED;
-      void expireSession();
+      void expireSession(path);
     }
     throw new ApiError(res.status, message);
   }

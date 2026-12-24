@@ -127,6 +127,28 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "orbit.alarm",
+      "label": "an alarm fired",
+      "fields": [
+        {
+          "path": "alarm",
+          "label": "the alarm object that fired"
+        }
+      ]
+    },
+    {
+      "type": "orbit.location",
+      "label": "the home location changed (arrived / left)",
+      "fields": [
+        {
+          "path": "place",
+          "label": "the new place name"
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "set_location",

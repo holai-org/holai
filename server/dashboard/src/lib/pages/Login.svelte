@@ -11,9 +11,15 @@
   let busy = $state(false);
   // an expired session reroutes here silently — say WHY (once, then clear)
   let expiredNotice = $state(false);
+  // the request that returned 401 — shown as-is (machine path, no words)
+  let expiredPath = $state('');
   try {
     expiredNotice = sessionStorage.getItem('session_expired') === '1';
-    if (expiredNotice) sessionStorage.removeItem('session_expired');
+    expiredPath = sessionStorage.getItem('session_expired_path') || '';
+    if (expiredNotice) {
+      sessionStorage.removeItem('session_expired');
+      sessionStorage.removeItem('session_expired_path');
+    }
   } catch { /* private mode */ }
 
   async function submit(e: SubmitEvent) {
@@ -41,6 +47,9 @@
     {#if expiredNotice}
       <p class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700">
         {$t('login.expired')}
+        {#if expiredPath}
+          <span class="mt-1 block font-mono text-[11px] opacity-80">{expiredPath}</span>
+        {/if}
       </p>
     {/if}
     <form class="space-y-3" onsubmit={submit}>

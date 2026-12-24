@@ -47,7 +47,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -56,6 +61,23 @@ paquete npm == `version` del manifest; la primera instalación y cada
 **scope nuevo** piden la aprobación del admin
 ([marketplace.md](marketplace.md)). `minRole` se aplica a las llamadas al
 tool de todos los usuarios.
+
+El campo opcional `"events"` declara los eventos del bus que publica tu
+plugin (`ctx.publish` — vease la tabla de ctx abajo): un array de strings
+"type" u objetos {type, label} (el label es una pista corta en ingles,
+como los titulos de widgets). Cada entrada puede llevar tambien `fields` —
+las rutas del payload que valen para matches, como strings "path" u
+objetos {path, label}. Un campo tambien puede sugerir CON QUE matchear:
+`values` estaticos (booleanos/enumeraciones) o un puntero `valuesFrom` a
+tu propio tool de lista read-only — {tool, args?, list?, pick?} — asi el
+editor ofrece nombres VIVOS (nombres de escenarios, camaras, modelos), no
+suposiciones. El core los lista en `GET /api/v1/plugins`, y el editor de
+escenarios rellena con esas declaraciones mas el trafico reciente del bus
+los tres autocompletados — el campo **Event type**, las rutas de match de
+payload y sus valores — asi un usuario puede cablear "tu evento -> una
+accion" sin leer tu codigo. Nombra los tipos de evento `<plugin>.<que>`
+(`cameras.detect`, `orbit.location`) y manten los payload planos y
+documentados en la pagina del plugin.
 
 Un campo más del manifest que el plugin backup entiende:
 `"backup": { "include": ["vault"] }` — nombres de directorios (relativos a

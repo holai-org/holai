@@ -77,6 +77,86 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "tuya.device",
+      "label": "a Tuya device changed state (switched on/off, dimmed …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "device name",
+          "valuesFrom": {
+            "tool": "tuya",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "tuya",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        },
+        {
+          "path": "local",
+          "label": "true/false — the change came over the local LAN link",
+          "values": [
+            true,
+            false
+          ]
+        }
+      ]
+    },
+    {
+      "type": "tuya.value",
+      "label": "a Tuya sensor reported a reading (temperature, power …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "reading label (e.g. temperature, power)"
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "tuya",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "tuya.scene",
+      "label": "a Tuya scene link was activated",
+      "fields": [
+        {
+          "path": "name",
+          "label": "scene name",
+          "valuesFrom": {
+            "tool": "tuya",
+            "args": {
+              "action": "scenes"
+            },
+            "list": "data.scenes",
+            "pick": "name"
+          }
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "control",

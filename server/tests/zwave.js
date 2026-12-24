@@ -19,6 +19,25 @@ function check(name, cond, extra) {
     console.log(`ok ${name}`);
   }
 }
+const fs = require('fs');
+const path = require('path');
+
+// the manifest must declare exactly the bus events index.js publishes —
+// the scenarios editor builds its Event type/field/value autocompletes
+// from these declarations
+{
+  const { validateManifest } = require('../src/core/manifest');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/zwave/manifest.json'), 'utf8'));
+  const v = validateManifest(manifest);
+  check('zwave manifest validates (with events)', v.errors.length === 0, v.errors && v.errors.join('; '));
+  const declared = (manifest.events || []).map((e) => e.type).sort();
+  check('zwave manifest declares zwave.device/value/scene/join', JSON.stringify(declared) === JSON.stringify(["zwave.device","zwave.join","zwave.scene","zwave.value"]), declared);
+  const dev = (manifest.events || []).find((e) => e.type === 'zwave.device');
+  const nf = (dev?.fields || []).find((f) => f.path === 'name');
+  const vf = nf?.valuesFrom || null;
+  check('zwave device-name values come from its own devices list', vf
+    && vf.tool === 'zwave' && vf.list === 'data.devices' && vf.pick === 'name', vf);
+}
 
 // ---------- fake MQTT client ----------
 // mqtt.connect() creates a FRESH client each time (after saveConfig the

@@ -35,7 +35,7 @@ const prioritizedPublish = eventPriorities.wrapPublish(publish);
 // external providers, control actions, devices and scenario runs pass the
 // user's consent — allow / ask each time / deny, per user + subject
 const consent = new ConsentService({ settingsStore, publish: prioritizedPublish, audit, waitMs: config.consentWaitMs });
-const pluginManager = new PluginManager({ config, audit, publish: prioritizedPublish, getEnv: () => envStore.data, getHomeInfo: () => getHome(), consent });
+const pluginManager = new PluginManager({ config, audit, publish: prioritizedPublish, getEnv: () => envStore.data, getHomeInfo: () => getHome(), consent, bus });
 const updater = new PluginUpdater({ pluginManager, audit, publish: prioritizedPublish });
 // software updates: GitHub releases check + staged requests for the host
 // updater (docs/deployment.md "Software updates & rollback")

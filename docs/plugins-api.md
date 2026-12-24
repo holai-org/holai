@@ -46,7 +46,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -54,6 +59,21 @@ Rules enforced by the core: folder name == `name`; npm package version ==
 manifest `version`; first install + every **new scope** asks the admin for
 approval ([marketplace.md](marketplace.md)). `minRole` applies to tool calls
 for every user.
+
+Optional `"events"` declares the bus events your plugin publishes (`ctx.publish`
+— see the ctx table below): an array of `"type"` strings or `{type, label}`
+objects (the label is a short English hint, like widget titles). Each entry
+may also carry `fields` — the payload paths worth matching on, as `"path"`
+strings or `{path, label}` objects. A field may also suggest WHAT to match:
+static `values` (booleans/enums) or a `valuesFrom` pointer to your own
+read-only list tool — `{tool, args?, list?, pick?}` — so the editor offers
+LIVE names (scenario names, camera names, models) instead of guesses. The
+core lists the events on `GET /api/v1/plugins`, and the scenarios editor
+prefills all three autocompletes from these declarations + the recent bus
+traffic — **Event type**, the per-type **payload match paths**, and the
+**match values** — so a user can wire "your event → an action" without
+reading your code. Name event types `<plugin>.<what>` (`cameras.detect`,
+`orbit.location`) and keep payloads flat and documented in your plugin page.
 
 The AI permission gate ([architecture.md](architecture.md) "AI permissions & consent")
 reads one more optional field: `"control": { "actions": ["run"], "plugin":
@@ -158,6 +178,7 @@ break once the plugin is installed from npm.
 | `ctx.env` | read-only copy of the env store (dashboard → Settings → Env variables); combine with `process.env` |
 | `ctx.logger` | namespaced logger |
 | `ctx.publish(type, payload)` | publish to the home event bus — pushes to phones over the hub (see [hub.md](hub.md)). Types: `notify`, or your own `<plugin>.<event>`; the host stamps `plugin:` for you |
+| `ctx.on(fn)` | subscribe to EVERY event on the home bus — `fn(event)` receives the same objects the clients' websocket sees (`{type, ts, plugin, …payload}`); returns an unsubscribe function (call it from your `stop()` if you have one). Publish-side event types stay in `ctx.publish`; consumer-side, the scenarios plugin is the reference (its `event` triggers turn any bus event into a cascade) |
 | `ctx.token(ttl='10m')` | short-lived machine JWT (admin, `sub: plugin-<name>`) for calling the core's own HTTP API or authenticating to YOUR sidecar container (same secret pattern as the cameras plugin worker) |
 | `ctx.sqlStore(sub)` | a row-level JSON store inside the central holai.db (`store` table, key `plugin-<name>-<sub>`), same `data`/get/set/persist shape as a JsonStore. **All persistent plugin state belongs here** — the backup zip ships only the db (format 2), so state outside it (Media, artifacts) does not survive a restore. Pre-registry builds kept JSON files in the data dir: imports them on first read and deletes the file, so restored legacy zips re-import automatically |
 | `ctx.user` | who invoked the tool call: `{ id, username, role, scopes }` (the core stamps the authenticated caller, plugins build per-user credential routing on it; a plugin-internal pseudouser call carries `id: null` and the plugin's own name) |
@@ -366,8 +387,9 @@ write a numbered `migrations/0020-add-field.js` descriptor with
 | `manage_light` | minimal tool, no routes/UI ([plugins/manage_light.md](plugins/manage_light.md)) |
 | `esphome` | presets, data-dir customs, child_process CLI + optional sidecar service (`ctx.env`-driven), rich UI page ([plugins/esphome.md](plugins/esphome.md)) |
 | `google_docs` | OAuth2 flow in routes, multi-account store in `ctx.dataDir`, token refresh, Google REST calls ([plugins/google_docs.md](plugins/google_docs.md)) |
-| `cameras` | `ctx.publish` (phone push on events) + `ctx.token` (machine JWT to a worker container), media proxying, own dockerized detector ([plugins/cameras.md](plugins/cameras.md)) |
+| `cameras` | `ctx.publish` (phone pushes + the dedicated `cameras.detect`/`cameras.status` events that scenarios bind to) + `ctx.token` (machine JWT to a worker container), media proxying, own dockerized detector ([plugins/cameras.md](plugins/cameras.md)) |
 | `orbit` | free external APIs without keys (Open-Meteo, Nager.Date), timezone-aware scheduler in the core process, `ctx.publish` reminders, big admin UI ([plugins/orbit.md](plugins/orbit.md)) |
+| `scenarios` | the event-bus consumer side: `ctx.on` subscription dispatches `event` triggers to cascades, save-time cycle check + runtime chain guard over the event graph ([plugins/scenarios.md](plugins/scenarios.md)) |
 | `backup` | `ctx.snapshot` (consistent db copy), pure-node zip R/W (`lib/zip.js`), OAuth Drive + minimal FTP (net) + S3 SigV4 without deps, staged pending-restore consumed by the core on restart, format-3 declared-extras packing ([plugins/backup.md](plugins/backup.md)) |
 | `obsidian` | everything-fallback tooling: MCP bridge (streamable-HTTP + stdio child) to the real obsidian-mcp-server, direct-file degraded mode, isomorphic-git auto-commit watcher, `backup.include` vault ([plugins/obsidian.md](plugins/obsidian.md)) |
 | `composio` | cloud SaaS bridge: lazy ESM SDK load (`import('@composio/core')` from a CJS plugin), key-only OAuth handshakes on the Composio side, three-step agent gateway (kits/find/run) ([plugins/composio.md](plugins/composio.md)) |

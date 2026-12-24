@@ -93,16 +93,18 @@ const publish = ep.wrapPublish((type, payload) => ({
   // deep catch-up: the persistent audit answers for events the ring has
   // already churned away (a phone offline for days) — merged, deduped,
   // ts-sorted; the 7-day floor keeps a fresh install from replaying a month
+  // (rows are RELATIVE to now: the 7-day floor must never rot the fixture)
+  const daysAgoIso = (d) => new Date(Date.now() - d * 86400000).toISOString();
   const auditRows = [
-    { ts: '2026-12-04T16:07:33.429Z', tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'car detected' } },
-    { ts: '2026-12-05T16:07:04.261Z', tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'person detected' } },
-    { ts: '2026-12-05T16:00:00.000Z', tool: 'events', args: { priority: 'normal', type: 'notify', message: 'normal noise' } },
+    { ts: daysAgoIso(3), tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'car detected' } },
+    { ts: daysAgoIso(2), tool: 'events', args: { priority: 'moderate', type: 'notify', message: 'person detected' } },
+    { ts: daysAgoIso(2.5), tool: 'events', args: { priority: 'normal', type: 'notify', message: 'normal noise' } },
     { ts: '2020-01-01T00:00:00.000Z', tool: 'events', args: { priority: 'alarm', type: 'notify', message: 'ancient alarm (below the 7-day floor)' } },
   ];
   // mimics AuditLog.query: tool + ts >= from
   const oldAudit = { query: ({ tool, from }) => auditRows.filter((r) => r.tool === tool && r.ts >= String(from || '')) };
   const epDeep = new EventPriorities({ audit: oldAudit });
-  const deep = epDeep.alarmsSince('2026-12-04T00:00:00Z', { deep: true });
+  const deep = epDeep.alarmsSince(daysAgoIso(4), { deep: true });
   check('deep: audit rows merged + sorted',
     deep.length === 2 && deep[0].text === 'car detected' && deep[1].text === 'person detected', deep);
   check('deep: normal rows dropped', deep.every((r) => r.priority !== 'normal'), deep);

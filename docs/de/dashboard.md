@@ -20,7 +20,12 @@ Login
 ```
 
 1. **Login** — Nutzername/Passwort → JWT; die Rolle bestimmt die sichtbaren
-   Screens und verfügbaren Tools. Eine abgelaufene Sitzung wird bei JEDEM Request behandelt: ein 401 meldet den Benutzer ab, landet auf dem Anmeldebildschirm und zeigt einen „Sitzung abgelaufen“-Hinweis — keine Seite bleibt endlos laden
+   Screens und verfügbaren Tools. Eine abgelaufene Sitzung wird bei JEDEM
+   Request behandelt, aber ein einzelner 401 wirft den Benutzer nicht von
+   selbst raus: die App fragt zuerst `/auth/me` mit demselben Token erneut
+   an — erst eine wirklich tote Sitzung meldet den Benutzer ab, landet auf
+   dem Anmeldebildschirm und zeigt einen „Sitzung abgelaufen“-Hinweis mit
+   dem Request, der sie beendet hat — keine Seite bleibt endlos laden.
 2. **Dashboard** — ein Widget-Raster auf einem 4-Spalten-Layout (2 auf
    Handys, breite Widgets passen sich der schmaleren Rasterhöhe an). Über
    dem Raster sitzt fest eine **Systemleiste** (pulsierende Health-Punkte

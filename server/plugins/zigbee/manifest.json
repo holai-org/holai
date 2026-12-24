@@ -78,6 +78,88 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "zigbee.device",
+      "label": "a Zigbee device changed state (switched on/off, dimmed …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "device name",
+          "valuesFrom": {
+            "tool": "zigbee",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "deviceId",
+          "label": "device ieee address",
+          "valuesFrom": {
+            "tool": "zigbee",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zigbee.value",
+      "label": "a Zigbee sensor reported a reading (temperature, occupancy …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "reading label (e.g. temperature, occupancy)"
+        },
+        {
+          "path": "deviceId",
+          "label": "device ieee address",
+          "valuesFrom": {
+            "tool": "zigbee",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zigbee.scene",
+      "label": "a Zigbee scene was activated",
+      "fields": [
+        {
+          "path": "name",
+          "label": "scene name",
+          "valuesFrom": {
+            "tool": "zigbee",
+            "args": {
+              "action": "scenes"
+            },
+            "list": "data.scenes",
+            "pick": "name"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zigbee.join",
+      "label": "join mode opened — new devices may pair",
+      "fields": [
+        {
+          "path": "seconds",
+          "label": "how long join mode stays open (countdown)"
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "control",

@@ -40,7 +40,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -48,6 +53,23 @@ Zasady egzekwowane przez rdzeń: nazwa folderu == `name`; wersja pakietu npm ==
 `version` manifestu; pierwsza instalacja + każdy **nowy zakres** pyta
 administratora o zatwierdzenie ([marketplace.md](marketplace.md)). `minRole` obowiązuje
 wywołania narzędzia każdego użytkownika.
+
+Opcjonalne pole `"events"` deklaruje zdarzenia magistrali, ktore publikuje
+twoja wtyczka (`ctx.publish` — zobacz tabele ctx nizej): tablica lancuchow
+"type" lub obiektow {type, label} (label to krotka podpowiedz po
+angielsku, jak tytuly widgetow). Kazdy wpis moze tez niesc `fields` —
+sciezki payload warte matchowania: lancuchy "path" lub obiekty
+{path, label}. Pole moze tez podpowiadac, NA CO matchowac: statyczne
+`values` (boole/wyliczenia) albo wskaznik `valuesFrom` na wlasny read-only
+tool listy — {tool, args?, list?, pick?} — tak edytor proponuje ZYWE
+nazwy (nazwy scenariuszy, kamer, modeli), a nie zgadywanie. Rdzen wypisuje
+je w `GET /api/v1/plugins`, a edytor scenariuszy wypelnia z tych
+deklaracji plus niedawnego ruchu magistrali wszystkie trzy
+autouzupelniania — pole **Event type**, sciezki matchowania payload i ich
+wartosci — tak uzytkownik moze polaczyc "twoje zdarzenie -> akcje" bez
+czytania twojego kodu. Nazywaj typy zdarzen `<plugin>.<co>`
+(`cameras.detect`, `orbit.location`) i trzymaj payload plaski i
+udokumentowany na stronie wtyczki.
 
 Jeszcze jedno pole manifestu rozumie wtyczka backup:
 `"backup": { "include": ["vault"] }` — nazwy katalogów (względem twojego

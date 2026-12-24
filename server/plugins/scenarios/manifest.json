@@ -1,7 +1,7 @@
 {
   "name": "scenarios",
   "version": "1.0.0",
-  "description": "Home automations: WHEN a device reading crosses a threshold, a schedule hits, or the user says a scenario's phrase — THEN run an action cascade (switch devices, wait between steps, push a message, call other tools). Use action 'devices' to see what can be wired in, 'list' for existing scenarios, 'create' to build one from the user's spoken description, and 'run'/'enable'/'disable'/'delete' to manage them. IMPORTANT: a short spoken phrase that matches a scenario name or one of its phrases ('I go out', 'goodnight') IS a request to RUN that scenario.",
+  "description": "Home automations: WHEN a device reading crosses a threshold, an event flows through the home bus (e.g. a camera detection), a schedule hits, or the user says a scenario's phrase — THEN run an action cascade (switch devices, wait between steps, push a message, call other tools, publish an event back to the bus). Use action 'devices' to see what can be wired in, 'events' to see the recent bus event types a trigger can bind to, 'list' for existing scenarios, 'create' to build one from the user's spoken description, and 'run'/'enable'/'disable'/'delete' to manage them. IMPORTANT: a short spoken phrase that matches a scenario name or one of its phrases ('I go out', 'goodnight') IS a request to RUN that scenario.",
   "parameters": {
     "type": "object",
     "properties": {
@@ -10,13 +10,14 @@
         "enum": [
           "list",
           "devices",
+          "events",
           "create",
           "run",
           "enable",
           "disable",
           "delete"
         ],
-        "description": "'list' shows the scenarios, 'devices' shows the registry of wireable devices with their attributes, 'create' builds a new scenario, 'run' executes one now (the name may be a fuzzy spoken phrase), 'enable'/'disable' toggle one, 'delete' removes one"
+        "description": "'list' shows the scenarios, 'devices' shows the registry of wireable devices with their attributes, 'events' shows the recent bus event types an event trigger can bind to, 'create' builds a new scenario, 'run' executes one now (the name may be a fuzzy spoken phrase), 'enable'/'disable' toggle one, 'delete' removes one"
       },
       "name": {
         "type": "string",
@@ -28,7 +29,7 @@
       },
       "trigger": {
         "type": "object",
-        "description": "create: exactly one — {type:'condition', provider:'tuya', device:'device name', attribute:'temperature', op:'>', value:30, forSeconds:0} (op: > < >= <= == !=; attribute: a sensor family like temperature/humidity/power/energy/battery or an exact device code; forSeconds: how long the condition must hold; fires ONCE when the reading ENTERS the condition — e.g. 'temperature < 22' fires when it drops below, so a thermostat is TWO scenarios: one below-on, one above-off) — or {type:'schedule', kind:'daily', time:'22:00', weekdays:[1,2,3,4,5]} (weekdays optional, 1=Monday) — or {type:'schedule', kind:'interval', minutes:30} — or {type:'manual'}"
+        "description": "create: exactly one — {type:'event', event:'cameras.detect', matches:[{path:'camera', op:'==', value:'Front door'}]} (an event on the home bus; matches are optional payload filters, dot paths like 'objects.0.label', ops > < >= <= == !=; a trigger may also use a trailing wildcard like 'cameras.*') — or {type:'condition', provider:'tuya', device:'device name', attribute:'temperature', op:'>', value:30, forSeconds:0} (op: > < >= <= == !=; attribute: a sensor family like temperature/humidity/power/energy/battery or an exact device code; forSeconds: how long the condition must hold; fires ONCE when the reading ENTERS the condition — e.g. 'temperature < 22' fires when it drops below, so a thermostat is TWO scenarios: one below-on, one above-off) — or {type:'schedule', kind:'daily', time:'22:00', weekdays:[1,2,3,4,5]} (weekdays optional, 1=Monday) — or {type:'schedule', kind:'interval', minutes:30} — or {type:'manual'}"
       },
       "conditions": {
         "type": "array",
@@ -36,7 +37,7 @@
       },
       "actions": {
         "type": "array",
-        "description": "create: the ordered cascade — {type:'device', provider:'tuya', device:'device name', command:'off', value?, outlet?} (commands like on/off/toggle/brightness/position/lock/unlock/open/close, value for numeric ones) — or {type:'wait', seconds:15} — or {type:'notify', text:'message for the phones'} — or {type:'tool', plugin:'toolname', args:{…}} to call any other holai tool — or {type:'scenario', name:'another scenario name'} to run an existing scenario (max chain depth 3, no self-run)"
+        "description": "create: the ordered cascade — {type:'device', provider:'tuya', device:'device name', command:'off', value?, outlet?} (commands like on/off/toggle/brightness/position/lock/unlock/open/close, value for numeric ones) — or {type:'wait', seconds:15} — or {type:'notify', text:'message for the phones'} — or {type:'tool', plugin:'toolname', args:{…}} to call any other holai tool — or {type:'event', event:'my.event', payload:{…}} to publish an event back to the bus (the next event-triggered scenario picks it up) — or {type:'scenario', name:'another scenario name'} to run an existing scenario (max chain depth 3, no self-run). In notify text, string values and args, {{path}} pulls a field from the triggering event's payload (e.g. 'Someone at {{camera}}')"
       },
       "phrases": {
         "type": "array",
@@ -63,6 +64,38 @@
     "scopes": [],
     "minRole": "user"
   },
+  "events": [
+    {
+      "type": "scenarios.fired",
+      "label": "a scenario ran — another scenario can react to it",
+      "fields": [
+        {
+          "path": "name",
+          "label": "name of the scenario that ran",
+          "valuesFrom": {
+            "tool": "scenarios",
+            "args": {
+              "action": "list"
+            },
+            "list": "data.scenarios",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "reason",
+          "label": "why it ran (schedule / phrase / event …)"
+        },
+        {
+          "path": "ok",
+          "label": "true/false — every step succeeded",
+          "values": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "run"

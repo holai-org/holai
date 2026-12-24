@@ -47,7 +47,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -55,6 +60,23 @@ Vom Core erzwungene Regeln: Ordnername == `name`; Version des npm-Pakets ==
 Manifest-`version`; Erstinstallation + jeder **neue Scope** verlangt die
 Freigabe des Admins ([marketplace.md](marketplace.md)). `minRole` gilt für
 Tool-Aufrufe aller Nutzer.
+
+Das optionale Feld `"events"` deklariert die Bus-Ereignisse, die dein Plugin
+publiziert (`ctx.publish` — siehe ctx-Tabelle unten): ein Array aus
+"type"-Strings oder {type, label}-Objekten (das Label ist ein kurzer
+englischer Hinweis, wie bei Widget-Titeln). Jeder Eintrag darf auch `fields`
+tragen — die Payload-Pfade, auf die sich matchen lasst: "path"-Strings oder
+{path, label}-Objekte. Ein Feld darf auch vorschlagen, WORauf gematcht wird:
+statische `values` (Booleans/Enums) oder ein `valuesFrom`-Zeiger auf dein
+eigenes read-only Listen-Tool — {tool, args?, list?, pick?} — so bietet der
+Editor LIVE-Namen an (Szenario-Namen, Kameranamen, Modelle), keine Raterei.
+Der Core listet sie unter `GET /api/v1/plugins`, und der Szenario-Editor
+befullt aus diesen Deklarationen plus dem jungen Bus-Verkehr alle drei
+Autovervollstandigungen — das Feld **Event type**, die Payload-Match-Pfade
+und deren Werte — so verdrahtet ein Nutzer "dein Ereignis -> eine Aktion",
+ohne deinen Code zu lesen. Benenne Ereignistypen `<plugin>.<was>`
+(`cameras.detect`, `orbit.location`) und halte die Payloads flach und auf
+deiner Plugin-Seite dokumentiert.
 
 Noch ein Manifest-Feld, das das backup-Plugin versteht:
 `"backup": { "include": ["vault"] }` — Verzeichnisnamen (relativ zu deinem

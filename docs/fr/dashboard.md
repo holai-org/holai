@@ -20,7 +20,12 @@ Login
 ```
 
 1. **Login** — identifiant/mot de passe → JWT ; le rôle détermine les
-   écrans visibles et les tools disponibles. Une session expirée est gérée sur N'IMPORTE QUELLE requête : un 401 déconnecte l'utilisateur, atterrit sur l'écran de connexion et affiche un avis « session expirée » — aucune page ne reste en chargement infini
+   écrans visibles et les tools disponibles. Une session expirée est gérée
+   sur N'IMPORTE QUELLE requête, mais un seul 401 ne déconnecte pas
+   l'utilisateur de lui-même : l'app redemande d'abord `/auth/me` avec le
+   même jeton — seule une session réellement morte déconnecte, atterrit
+   sur l'écran de connexion et affiche un avis « session expirée » nommant
+   la requête qui l'a terminée — aucune page ne reste en chargement infini
 2. **Dashboard** — une grille de widgets sur une disposition à 4 colonnes
    (2 sur mobile, les widgets larges s'ajustent à la trame plus étroite).
    Une **barre système** fixe surmonte la grille (points de santé pulsants

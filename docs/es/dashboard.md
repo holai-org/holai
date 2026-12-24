@@ -20,7 +20,12 @@ Login
 ```
 
 1. **Login** — usuario/contraseña → JWT; el rol determina las pantallas
-   visibles y los tools disponibles. Una sesión caducada se gestiona en CUALQUIER petición: un 401 cierra la sesión del usuario, aterriza en la pantalla de inicio y muestra un aviso de «sesión caducada» — ninguna página se queda cargando sin fin
+   visibles y los tools disponibles. Una sesión caducada se gestiona en
+   CUALQUIER petición, pero un único 401 no expulsa al usuario por sí solo:
+   la app antes vuelve a pedir `/auth/me` con el mismo token — solo una
+   sesión realmente muerta cierra la sesión, aterriza en la pantalla de
+   inicio y muestra un aviso de «sesión caducada» que nombra la petición
+   que la terminó — ninguna página se queda cargando sin fin.
 2. **Dashboard** — una cuadrícula de widgets sobre una disposición de 4
    columnas (2 en móviles, los widgets anchos se ajustan a la retícula más
    estrecha). Encima de la cuadrícula queda fija una **barra de sistema**

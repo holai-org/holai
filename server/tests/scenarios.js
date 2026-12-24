@@ -58,10 +58,30 @@ const fakeCtx = {
       }
     }
     if (tool === 'orbit') return { success: true, message: 'reminder set', data: {} };
+    if (tool === 'zigbee' && args.action === 'devices') {
+      return { success: true, message: 'devices', data: { devices: [{ id: 'z1', name: 'Zigbee bulb', online: true, status: { brightness: 100 }, commands: ['on', 'off'] }] } };
+    }
     return { success: false, error: `tool "${tool}" not found` };
   },
-  publish: (type, payload) => pushed.push({ type, payload }),
+  publish: (type, payload) => {
+    pushed.push({ type, payload });
+    // the real bus loops every publish back to the listeners — mirror that
+    // so event→scenario→event chains behave like production
+    if (typeof type === 'string' && !type.startsWith('audit')) {
+      plugin.onEvent(fakeCtx, {
+        type, ts: new Date().toISOString(), plugin: 'scenarios', ...(payload && typeof payload === 'object' ? payload : {}),
+      });
+    }
+  },
   audit: { append: (e) => pushed.push({ type: 'audit', payload: e }) },
+  // what ctx.plugins() offers on the real core: manifests of every LOADED
+  // plugin — the auto provider discovery reads the action enums from these
+  plugins: () => ({
+    tuya: { manifest: { name: 'tuya', parameters: { properties: { action: { enum: ['devices', 'value', 'control'] } } } } },
+    zigbee: { manifest: { name: 'zigbee', parameters: { properties: { action: { enum: ['devices', 'permit'] } } } } },
+    orbit: { manifest: { name: 'orbit', parameters: { properties: { action: { enum: ['list', 'set'] } } } } },
+    scenarios: { manifest: { name: 'scenarios', parameters: { properties: { action: { enum: ['list', 'devices', 'create'] } } } } },
+  }),
 };
 
 plugin._now = () => NOW;
@@ -130,6 +150,18 @@ check('crossing fires the cascade', state.heater === false, state);
 check('…the outlet was switched via the provider control', calls.some((c) => c.args.action === 'control' && norm(c.args.device).includes('heater') && c.args.command === 'off'), calls.slice(-3));
 check('…fired bookkeeping persisted', plugin.load(fakeCtx)[0].firedCount === 1 && plugin.load(fakeCtx)[0].lastFiredAt, plugin.load(fakeCtx)[0]);
 check('…a fired event was pushed', pushed.some((p) => p.type === 'scenarios.fired' && p.payload.name === 'Hot hallway'), pushed);
+
+// condition triggers carry the reading as vars: {{device}}/{{value}} fill
+r = await create({
+  name: 'Var router',
+  trigger: { type: 'condition', provider: 'tuya', device: 'Hallway sensor', attribute: 'va_temperature', op: '>=', value: 30 },
+  actions: [{ type: 'notify', text: '{{device}} at {{value}}' }],
+  cooldownSeconds: 0,
+});
+check('var router saved', r.success === true, r.error);
+setDevice(() => { state.temp = 33; });
+await tick();
+check('condition vars: notify templated from the reading', pushed.some((p) => p.type === 'notify' && p.payload.message === 'Hallway sensor at 33'), pushed.filter((p) => p.type === 'notify').slice(-2));
 
 await tick();
 check('still in the zone: cooldown blocks the second fire', plugin.load(fakeCtx)[0].firedCount === 1, plugin.load(fakeCtx)[0]);
@@ -337,6 +369,10 @@ check('persistence: fired bookkeeping survives', persisted2.find((s) => s.name =
 
 /* ---------------- registry + settings ---------------- */
 
+// the legacy fixtures below assume tuya only — pin it explicitly (the
+// auto-discovery block further down resets to the [] default afterwards)
+plugin.saveSettings(fakeCtx, { providers: ['tuya'] });
+
 r = await plugin.execute({ action: 'devices' }, fakeCtx);
 check('registry: rows with attributes', r.success === true && r.data.devices.length === 4 && r.data.devices[0].status.va_temperature !== undefined, r.data?.devices?.length);
 
@@ -356,6 +392,30 @@ check('settings saved', set1.providers.length === 2 && set1.checkSeconds === 15,
 const set2 = plugin.settings(fakeCtx);
 check('settings read back', set2.providers.join(',') === 'tuya,orbit' && set2.checkSeconds === 15, set2);
 plugin.saveSettings(fakeCtx, { providers: ['tuya'], checkSeconds: 20 });
+
+// ---- auto provider discovery: an EMPTY saved list asks every installed
+// device plugin (ctx.plugins), not just the settings default
+plugin.saveSettings(fakeCtx, { providers: [] });
+check('settings: empty list = auto', plugin.settings(fakeCtx).providers.length === 0, plugin.settings(fakeCtx));
+const bust = () => { plugin.snapshot = { at: 0, rows: [], providers: [], empty: true }; };
+bust();
+calls.length = 0;
+r = await plugin.execute({ action: 'devices' }, fakeCtx);
+check('registry auto: tuya + zigbee asked, orbit/scenarios skipped', r.success === true
+  && calls.some((c) => c.tool === 'tuya' && c.args.action === 'devices')
+  && calls.some((c) => c.tool === 'zigbee' && c.args.action === 'devices')
+  && !calls.some((c) => c.tool === 'orbit' && c.args.action === 'devices')
+  && !calls.some((c) => c.tool === 'scenarios'), calls);
+check('registry auto: zigbee rows present', r.data.devices.some((d) => d.provider === 'zigbee' && d.name === 'Zigbee bulb'), r.data.devices.map((d) => d.provider));
+// an explicitly saved list pins the providers again
+bust();
+calls.length = 0;
+plugin.saveSettings(fakeCtx, { providers: ['tuya'], checkSeconds: 20 });
+r = await plugin.execute({ action: 'devices' }, fakeCtx);
+check('registry: explicit list pins providers (no zigbee)', r.success === true && !calls.some((c) => c.tool === 'zigbee'), calls);
+// back to auto for the rest of the suite (the device fixtures are tuya)
+plugin.saveSettings(fakeCtx, { providers: [] });
+bust();
 
 /* ---------------- boolean/attr resolution corner cases ---------------- */
 
@@ -449,6 +509,214 @@ check('dry chain: nothing ran', calls.length === calls0 && state.light === true,
 await plugin.fire(fakeCtx, plugin.load(fakeCtx).find((s) => s.name === 'Chain user'), 'test live', 0, { dry: false });
 await plugin.settle();
 check('live fire: chain executed', state.light === false, state);
+
+/* ---------------- event triggers (the bus consumer side) ---------------- */
+
+r = await plugin.execute({ action: 'events' }, fakeCtx);
+check('events action: answered', r.success === true && Array.isArray(r.data.events), r);
+
+r = await create({
+  name: 'Porch on person',
+  trigger: { type: 'event', event: 'cameras.detect', matches: [
+    { path: 'camera', op: '==', value: 'Front door' },
+    { path: 'labels', op: '==', value: 'person' },
+  ] },
+  conditions: [{ device: 'Hallway sensor', attribute: 'temperature', op: '>', value: 0 }],
+  actions: [
+    { type: 'device', provider: 'tuya', device: 'Living light', command: 'on' },
+    { type: 'notify', text: 'Person at {{camera}} ({{labels}})' },
+    { type: 'tool', plugin: 'orbit', args: { note: 'saw {{camera}}' } },
+    { type: 'event', event: 'home.porch_alert', payload: { camera: '{{camera}}', level: 1 } },
+  ],
+  cooldownSeconds: 0,
+});
+check('event scenario saved', r.success === true, r.error);
+const porch = plugin.load(fakeCtx).find((s) => s.name === 'Porch on person');
+
+r = await create({
+  name: 'Bad event trig',
+  trigger: { type: 'event', event: '' },
+  actions: [{ type: 'notify', text: 'x' }],
+});
+check('create: empty event type rejected', r.success === false && /event/.test(r.error), r.error);
+
+r = await create({
+  name: 'Bad match',
+  trigger: { type: 'event', event: 'cameras.detect', matches: [{ path: 'camera', op: '~~', value: 1 }] },
+  actions: [{ type: 'notify', text: 'x' }],
+});
+check('create: bad payload match rejected', r.success === false && /match|op/.test(r.error), r.error);
+
+r = await create({
+  name: 'Bad event action',
+  trigger: { type: 'manual' },
+  actions: [{ type: 'event' }],
+});
+check('create: event action without event rejected', r.success === false, r.error);
+
+// dispatch: the matching event fires the whole cascade with templating
+state.light = false;
+const notifyBefore = pushed.filter((p) => p.type === 'notify').length;
+const callsBefore = calls.length;
+await plugin.onEvent(fakeCtx, {
+  type: 'cameras.detect', plugin: 'cameras', ts: '2026-12-20T10:00:00Z',
+  camera: 'Front door', labels: 'person', objects: [{ label: 'person', score: 0.9 }],
+});
+await plugin.settle();
+check('event trigger: device ran', state.light === true, state);
+check('event trigger: notify templated', pushed.filter((p) => p.type === 'notify')
+  .some((p) => p.payload.message === 'Person at Front door (person)'), pushed.slice(-4));
+check('event trigger: tool args templated', calls.slice(callsBefore)
+  .some((c) => c.tool === 'orbit' && c.args.note === 'saw Front door'), calls.slice(-3));
+check('event trigger: event action published', pushed
+  .some((p) => p.type === 'home.porch_alert' && p.payload.camera === 'Front door' && p.payload.level === 1), pushed.slice(-4));
+check('event trigger: fire recorded with reason', porch.lastReason === 'event cameras.detect', porch.lastReason);
+
+// the recent ring: the dispatched event (and the published one) are listed
+r = await plugin.execute({ action: 'events' }, fakeCtx);
+check('events action: lists cameras.detect', r.data.events.some((e) => e.type === 'cameras.detect' && e.sample.camera === 'Front door'), r.data.events.slice(0, 3));
+check('events action: lists the published event', r.data.events.some((e) => e.type === 'home.porch_alert'), r.data.events.map((e) => e.type));
+
+// payload filters: wrong camera / wrong label / missing path never fire
+state.light = false;
+await plugin.onEvent(fakeCtx, { type: 'cameras.detect', camera: 'Back yard', labels: 'person' });
+await plugin.settle();
+check('event trigger: wrong camera does not fire', state.light === false, state);
+
+state.light = false;
+await plugin.onEvent(fakeCtx, { type: 'cameras.detect', camera: 'Front door', labels: 'car' });
+await plugin.settle();
+check('event trigger: wrong label does not fire', state.light === false, state);
+
+state.light = false;
+await plugin.onEvent(fakeCtx, { type: 'cameras.detect', camera: 'Front door' });
+await plugin.settle();
+check('event trigger: missing path does not fire', state.light === false, state);
+
+// wildcard pattern matches any cameras.* event
+r = await create({
+  name: 'Any camera event',
+  trigger: { type: 'event', event: 'cameras.*' },
+  actions: [{ type: 'notify', text: 'camera bus spoke' }],
+  cooldownSeconds: 0,
+});
+check('wildcard event scenario saved', r.success === true, r.error);
+const notifyBeforeW = pushed.filter((p) => p.type === 'notify').length;
+await plugin.onEvent(fakeCtx, { type: 'cameras.status', camera: 'Front door', online: false });
+await plugin.settle();
+check('wildcard event trigger fires on prefix', pushed.filter((p) => p.type === 'notify').length === notifyBeforeW + 1,
+  pushed.filter((p) => p.type === 'notify').length - notifyBeforeW);
+
+// cooldown still guards event triggers (default 300 s)
+r = await create({
+  name: 'Cooled event',
+  trigger: { type: 'event', event: 'ping.test' },
+  actions: [{ type: 'notify', text: 'pinged' }],
+});
+check('cooled event scenario saved', r.success === true, r.error);
+await plugin.onEvent(fakeCtx, { type: 'ping.test', n: 1 });
+await plugin.settle();
+const notifyC1 = pushed.filter((p) => p.type === 'notify').length;
+await plugin.onEvent(fakeCtx, { type: 'ping.test', n: 2 });
+await plugin.settle();
+check('event cooldown: second dispatch folded', pushed.filter((p) => p.type === 'notify').length === notifyC1,
+  pushed.filter((p) => p.type === 'notify').length - notifyC1);
+
+/* ---------------- loop protection ---------------- */
+
+// save-time: A triggers a1 → publishes a2; B triggers a2 → publishes a1
+r = await create({
+  name: 'Ev loop A',
+  trigger: { type: 'event', event: 'a1' },
+  actions: [{ type: 'event', event: 'a2' }],
+});
+check('loop leg A saved (graph still open)', r.success === true, r.error);
+r = await create({
+  name: 'Ev loop B',
+  trigger: { type: 'event', event: 'a2' },
+  actions: [{ type: 'event', event: 'a1' }],
+});
+check('save-time cycle rejected', r.success === false && /loop/i.test(r.error), r.error);
+
+// self-loop: trigger == publish
+r = await create({
+  name: 'Ev self loop',
+  trigger: { type: 'event', event: 'b1' },
+  actions: [{ type: 'event', event: 'b1' }],
+});
+check('save-time self-loop rejected', r.success === false && /loop/i.test(r.error), r.error);
+
+// a legal chain that dead-ends is accepted
+r = await create({
+  name: 'Ev dead end',
+  trigger: { type: 'event', event: 'a1' },
+  actions: [{ type: 'event', event: 'a3' }],
+});
+check('legal event fan-out accepted', r.success === true, r.error);
+
+// runtime guard: an event action whose type is already in the chain refuses
+r = await create({
+  name: 'Runtime loop',
+  trigger: { type: 'manual' },
+  actions: [{ type: 'event', event: 'a1' }],
+});
+check('runtime loop scenario saved (manual trigger)', r.success === true, r.error);
+const runtimeS = plugin.load(fakeCtx).find((s) => s.name === 'Runtime loop');
+const loopRes = await plugin.fire(fakeCtx, runtimeS, 'test chain guard', 0, { evChain: ['a1', 'a2'] });
+check('runtime chain guard: event action refused', loopRes.some((x) => x.type === 'event' && /loop/i.test(x.error || '')), loopRes);
+
+// dry report of the porch scenario: the recorded event feeds the matches
+rep = await plugin.dryReport(fakeCtx, plugin.load(fakeCtx).find((s) => s.name === 'Porch on person'));
+check('dry event: trigger text', rep.trigger.text.startsWith('event cameras.detect'), rep.trigger);
+check('dry event: matches hold against the sample', rep.trigger.ok === true, rep.trigger);
+check('dry event: notify templated in the report', rep.actions.some((a) => a.type === 'notify' && a.text === 'Person at Front door (person)'), rep.actions);
+
+/* ---------------- notify-loop guard (the lineage stamp) ---------------- */
+
+// a scenario that triggers on `notify` and pushes a notify must terminate:
+// its own publish carries its lineage (_scen) and the trigger refuses it
+r = await create({
+  name: 'Notify looper',
+  trigger: { type: 'event', event: 'notify' },
+  actions: [{ type: 'notify', text: 'echo: {{message}}' }],
+  cooldownSeconds: 0,
+});
+check('notify-loop scenario saved', r.success === true, r.error);
+const notifyLoopBefore = pushed.filter((p) => p.type === 'notify').length;
+await plugin.onEvent(fakeCtx, { type: 'notify', message: 'hi' });
+await plugin.settle();
+const notifyLoopAfter = pushed.filter((p) => p.type === 'notify').length;
+check('notify loop terminates (lineage stamp)', notifyLoopAfter - notifyLoopBefore === 1, notifyLoopAfter - notifyLoopBefore);
+
+// two scenarios bouncing a notify at each other also terminate
+r = await plugin.execute({ action: 'delete', name: 'Notify looper' }, fakeCtx);
+check('bystander removed', r.success === true, r.error);
+r = await create({
+  name: 'Bounce A',
+  trigger: { type: 'event', event: 'notify', matches: [{ path: 'message', op: '==', value: 'bounce-a' }] },
+  actions: [{ type: 'notify', text: 'bounce-b' }],
+  cooldownSeconds: 0,
+});
+check('bounce A saved', r.success === true, r.error);
+r = await create({
+  name: 'Bounce B',
+  trigger: { type: 'event', event: 'notify', matches: [{ path: 'message', op: '==', value: 'bounce-b' }] },
+  actions: [{ type: 'notify', text: 'bounce-a' }],
+  cooldownSeconds: 0,
+});
+check('bounce B saved', r.success === true, r.error);
+const bounceBefore = pushed.filter((p) => p.type === 'notify').length;
+await plugin.onEvent(fakeCtx, { type: 'notify', message: 'bounce-a' });
+await plugin.settle();
+const bounceCount = pushed.filter((p) => p.type === 'notify').length - bounceBefore;
+check('A↔B notify bounce terminates', bounceCount === 2, bounceCount);
+
+// cross-hop budget: a lineage longer than the hop budget is dropped outright
+const deepLin = Array.from({ length: 10 }, (_, i) => `sc-${i}`);
+await plugin.onEvent(fakeCtx, { type: 'ping.test', _scen: deepLin });
+await plugin.settle();
+const pingCount = pushed.filter((p) => p.type === 'notify' && p.payload.message === 'pinged').length;
+check('deep lineage dropped (hop budget)', pingCount === 1, pingCount);
 
 console.log(failures ? `\n${failures} FAILURES` : '\nall scenarios tests passed');
 process.exit(failures ? 1 : 0);

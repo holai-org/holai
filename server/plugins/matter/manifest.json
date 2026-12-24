@@ -72,6 +72,74 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "matter.device",
+      "label": "a Matter device changed state (switched on/off, dimmed …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "device name",
+          "valuesFrom": {
+            "tool": "matter",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "matter",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "matter.value",
+      "label": "a Matter sensor reported a reading (temperature, contact …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "reading label (e.g. temperature, contact)"
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "matter",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "matter.join",
+      "label": "a new device was paired",
+      "fields": [
+        {
+          "path": "name",
+          "label": "name of the paired device"
+        },
+        {
+          "path": "nodeId",
+          "label": "matter node id"
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "control",

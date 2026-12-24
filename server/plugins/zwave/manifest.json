@@ -78,6 +78,88 @@
     ],
     "minRole": "kid"
   },
+  "events": [
+    {
+      "type": "zwave.device",
+      "label": "a Z-Wave device changed state (switched on/off, dimmed …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "device name",
+          "valuesFrom": {
+            "tool": "zwave",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "name"
+          }
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "zwave",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zwave.value",
+      "label": "a Z-Wave sensor reported a reading (temperature, motion …)",
+      "fields": [
+        {
+          "path": "name",
+          "label": "reading label (e.g. temperature, motion)"
+        },
+        {
+          "path": "deviceId",
+          "label": "device id",
+          "valuesFrom": {
+            "tool": "zwave",
+            "args": {
+              "action": "devices"
+            },
+            "list": "data.devices",
+            "pick": "id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zwave.scene",
+      "label": "a Z-Wave scene was activated",
+      "fields": [
+        {
+          "path": "name",
+          "label": "scene name",
+          "valuesFrom": {
+            "tool": "zwave",
+            "args": {
+              "action": "scenes"
+            },
+            "list": "data.scenes",
+            "pick": "name"
+          }
+        }
+      ]
+    },
+    {
+      "type": "zwave.join",
+      "label": "join mode opened — new devices may pair",
+      "fields": [
+        {
+          "path": "seconds",
+          "label": "how long join mode stays open (countdown)"
+        }
+      ]
+    }
+  ],
   "control": {
     "actions": [
       "control",

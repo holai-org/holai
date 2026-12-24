@@ -47,7 +47,12 @@ my-plugin/
   "permissions": {
     "scopes": ["devices:lights:write"],
     "minRole": "user"
-  }
+  },
+  "events": [
+    { "type": "my_plugin.washed", "label": "the car wash finished",
+      "fields": ["car", { "path": "bay", "label": "wash bay number", "values": [1, 2] },
+                 { "path": "car", "valuesFrom": { "tool": "my_plugin", "args": { "action": "list" }, "list": "data.cars", "pick": "plate" } }] }
+  ]
 }
 ```
 
@@ -55,6 +60,23 @@ Door de core afgedwongen regels: mapnaam == `name`; npm-package-versie ==
 manifest-`version`; eerste installatie + elke **nieuwe scope** vraagt de
 admin om goedkeuring ([marketplace.md](marketplace.md)). `minRole` geldt
 voor de tool-calls van elke gebruiker.
+
+Het optionele veld `"events"` declareert de bus-gebeurtenissen die je plugin
+publiceert (`ctx.publish` — zie de ctx-tabel hieronder): een array van
+"type"-strings of {type, label}-objecten (het label is een korte Engelse
+hint, zoals widgettitels). Elke entry mag ook `fields` meedragen — de
+payload-paden die het matchen waard zijn, als "path"-strings of
+{path, label}-objecten. Een veld mag ook suggereren WAAROP gematcht wordt:
+statische `values` (booleans/enums) of een `valuesFrom`-verwijzing naar je
+eigen read-only lijsttool — {tool, args?, list?, pick?} — zo biedt de
+editor LEVENDE namen (scenarionamen, cameranamen, modellen), geen giswerk.
+De core zet ze in `GET /api/v1/plugins`, en de scenarios-editor vult vanuit
+deze declaraties plus het recente busverkeer alle drie de autocompletes —
+het veld **Event type**, de payload-match-paden en hun waarden — zo kan
+een gebruiker "jouw gebeurtenis -> een actie" koppelen zonder je code te
+lezen. Noem gebeurtenistypes `<plugin>.<wat>` (`cameras.detect`,
+`orbit.location`) en houd de payload plat en gedocumenteerd op je
+pluginpagina.
 
 Nog één manifest-veld dat de backup-plugin begrijpt:
 `"backup": { "include": ["vault"] }` — mapnamen (relatief aan je data

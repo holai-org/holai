@@ -21,6 +21,35 @@ const { validateManifest } = require(path.join(BASE, 'src/core/manifest'));
 const manifest = JSON.parse(fs.readFileSync(path.join(BASE, 'plugins/cameras/manifest.json'), 'utf8'));
 check('manifest name matches folder', manifest.name === 'cameras');
 check('manifest validates', (() => { try { validateManifest(manifest); return true; } catch (e) { console.log(e.message); return false; } })());
+// the declared bus events must cover exactly what index.js publishes —
+// the scenarios editor builds its "Event type" autocomplete from them
+check('manifest declares its published bus events', (() => {
+  const types = (manifest.events || []).map((e) => (typeof e === 'string' ? e : e.type)).sort();
+  return JSON.stringify(types) === JSON.stringify(['cameras.detect', 'cameras.status']) &&
+    manifest.events.every((e) => typeof e.label === 'string' && e.label.length > 4);
+})(), manifest.events);
+// declared match-fields must cover the payload keys the publishes carry
+// (cameras.detect: camera/camId/labels/objects/clip/snapshot/ts;
+//  cameras.status: camera/camId/online) — the editor autocompletes them
+const evByType = Object.fromEntries(manifest.events.map((e) => [e.type, e]));
+check('detect fields cover the publish payload', (() => {
+  const paths = (evByType['cameras.detect'].fields || []).map((f) => (typeof f === 'string' ? f : f.path));
+  return ['camera', 'labels', 'objects.0.label', 'clip'].every((p) => paths.includes(p));
+})(), evByType['cameras.detect'].fields);
+check('status fields cover the publish payload', (() => {
+  const paths = (evByType['cameras.status'].fields || []).map((f) => (typeof f === 'string' ? f : f.path));
+  return paths.includes('camera') && paths.includes('online');
+})(), evByType['cameras.status'].fields);
+// value suggestions: live names come from the plugin's own list tool
+check('detect camera values come from the cameras list tool', (() => {
+  const f = (evByType['cameras.detect'].fields || []).find((x) => x.path === 'camera');
+  const v = f?.valuesFrom;
+  return v?.tool === 'cameras' && v?.list === 'data.cameras' && v?.pick === 'name' && v?.args?.action === 'list';
+})(), evByType['cameras.detect'].fields);
+check('status online offers true/false', (() => {
+  const f = (evByType['cameras.status'].fields || []).find((x) => x.path === 'online');
+  return Array.isArray(f?.values) && f.values.length === 2 && f.values.includes(true) && f.values.includes(false);
+})(), evByType['cameras.status'].fields);
 
 // ---- plugin loads with the real require chain (eventBus/config) -------------
 const plugin = require(path.join(BASE, 'plugins/cameras/index.js'));
@@ -30,6 +59,7 @@ check('exports routes()', typeof plugin.routes === 'function');
 // fake ctx: temp data dir, no env, host-provided API stubs
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'holai-cameras-'));
 let lastEvent = null;
+const lastEvents = [];
 const stores = {};
 const ctx = {
   plugin: 'cameras',
@@ -41,7 +71,7 @@ const ctx = {
     stores[sub] = stores[sub] || { data: {}, get(k, f) { return this.data[k] ?? f; }, set(k, v) { this.data[k] = v; } };
     return stores[sub];
   },
-  publish: (type, payload) => { lastEvent = { type, ...payload }; return lastEvent; },
+  publish: (type, payload) => { lastEvent = { type, ...payload }; lastEvents.push(lastEvent); return lastEvent; },
   token: () => 'unit-test-token',
 };
 
@@ -104,9 +134,14 @@ function handler(spec, init = {}) {
     body: { camId, ts: Date.now(), objects: [{ label: 'person', score: 0.9 }], clip: 'clip-a.mp4', snapshot: 'snap-a.jpg', stored: ['drive:clip-a.mp4'] },
   });
   check('ingest accepted', ate.body?.ok === true, ate.body);
-  check('notify published via ctx.publish', lastEvent
-    && lastEvent.type === 'notify' && /Front door/.test(lastEvent.title || '')
-    && /person/.test(lastEvent.body || ''), lastEvent);
+  check('notify published via ctx.publish', lastEvents
+    .some((e) => e.type === 'notify' && /Front door/.test(e.title || '')
+      && /person/.test(e.body || '')), lastEvents.slice(-2));
+  // the dedicated bus event a scenarios trigger binds to
+  check('cameras.detect published on the bus', lastEvents.some((e) => e.type === 'cameras.detect'
+    && e.camera === 'Front door' && e.camId === camId
+    && Array.isArray(e.objects) && e.objects[0]?.label === 'person'
+    && e.clip === 'clip-a.mp4' && e.snapshot === 'snap-a.jpg'), lastEvents.filter((e) => e.type === 'cameras.detect'));
 
   // events tool lists it
   const ev = await plugin.execute({ action: 'events' }, ctx);
