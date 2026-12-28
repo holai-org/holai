@@ -29,6 +29,9 @@ runtime: every config change is PUSHED to the live worker (cameras
 appear/disappear without restart). What it cannot do from inside its own
 container is the docker build itself — the status endpoint reports exactly
 that instruction.
+The same push also runs at CORE BOOT (warm-up reconcile): after a restart
+the detector container comes up empty, and the stored config is re-applied
+automatically — no page visit needed.
 
 ## Camera setup (admin page `#/pui/cameras`)
 
@@ -60,7 +63,12 @@ All credentials are entered from the admin side, never in code:
     judged (no track id from tracker churn, or no coordinates) counts as
     static too — only in the tracker-less mode unjudgeable boxes stay), plus a
    per-camera `excludeLabels` list (labels whose detections are discarded
-   from storage — the stream is still watched live).
+   from storage — the stream is still watched live). `persist` (track
+   persistence, seconds) is the snowfall damper: a track id must LIVE this
+   long before an event may open — precipitation flakes fall fast, so the
+   motion gate cannot hold them, but their ids die after a sample or two, a
+   real visitor stays on screen longer; default 0 = off, 2–3 s tames a
+   snowfall.
 3. **ROI — region of interest** (per camera, edited on the live view): the
    small show/hide button on the video opens a transparent overlay with the
    watched-area polygon — it starts as the FULL FRAME (4 points). Gestures,

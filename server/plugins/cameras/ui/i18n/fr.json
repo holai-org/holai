@@ -90,6 +90,7 @@
   "ROI_CANCEL": "Fermer l'éditeur de ROI",
   "LBL_MIN_SIZE": "Taille minimale de l’objet (% de l’image) — plus petit est ignoré (neige, insectes) ; 0 = off",
   "LBL_IGNORE_STATIC": "Seuls les objets en mouvement déclenchent — une voiture garée est ignorée",
+  "LBL_PERSIST": "Persistance de la piste (sec) - un objet doit rester a l'ecran aussi longtemps avant qu'un evenement s'ouvre (les flocons de neige vivent quelques secondes); 0 = off",
   "W_NONE": "Aucune détection pour le moment.",
   "W_MOTION": "mouvement",
   "W_CLIP": "vidéo",

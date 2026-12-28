@@ -32,6 +32,9 @@ bij de runtime: elke configuratiewijziging wordt GEPUSHT naar de draaiende
 worker (camera's verschijnen/verdwijnen zonder restart). Wat hij van
 binnen uit zijn eigen container niet kan, is de docker-build zelf — dat
 meldt het statusendpoint precies als aanwijzing.
+Dezelfde push draait ook bij het OPSTARTEN VAN DE KERN (warm-up-reconcile):
+na een herstart komt de detectorcontainer leeg op, en de opgeslagen config
+wordt automatisch opnieuw toegepast — de pagina openen is niet nodig.
 
 ## Camera-setup (admin-pagina `#/pui/cameras`)
 
@@ -58,7 +61,7 @@ Alle credentials worden aan de admin-kant ingevuld, nooit in code:
     telt ook als statisch — alleen in de trackerloze modus blijven zulke
     boxen),
     plus een per-camera `excludeLabels`-lijst (labels waarvan de
-       detecties worden weggegooid — de stream blijft live bekeken worden).
+       detecties worden weggegooid — de stream blijft live bekeken worden). `persist` (track-persistentie, seconden) is de sneeuwbui-demper: een track-id moet ZO LANG leven voordat een event opent — neerslagvlokken vallen snel, de bewegingsfilter kan ze niet tegenhouden, maar hun ids sterven na een monster of twee, een echte bezoeker blijft langer op het beeld; default 0 = uit, 2–3 s temt een sneeuwbui.
 3. **ROI — interessegebied** (per camera, bewerkt op de live view): het
    kleine tonen/verbergen-knopje op de video opent een transparante overlay
    met de polygoon van het bewaakte gebied — het begint als het VOLLEDIGE

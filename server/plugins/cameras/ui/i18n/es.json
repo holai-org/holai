@@ -90,6 +90,7 @@
   "ROI_CANCEL": "Cerrar el editor de ROI",
   "LBL_MIN_SIZE": "Tamaño mínimo del objeto (% del fotograma) — lo más pequeño se ignora (nieve, insectos); 0 = off",
   "LBL_IGNORE_STATIC": "Solo los objetos en movimiento avisan — un coche aparcado se ignora",
+  "LBL_PERSIST": "Persistencia del rastro (seg) - un objeto debe permanecer en pantalla este tiempo antes de abrir un evento (los copos de nieve viven segundos); 0 = off",
   "W_NONE": "Aún no hay detecciones.",
   "W_MOTION": "movimiento",
   "W_CLIP": "vídeo",

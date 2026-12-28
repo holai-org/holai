@@ -90,6 +90,7 @@
   "ROI_CANCEL": "ROI-Editor schließen",
   "LBL_MIN_SIZE": "Minimale Objektgröße (% des Bildes) — Kleineres wird ignoriert (Schnee, Insekten); 0 = aus",
   "LBL_IGNORE_STATIC": "Nur bewegte Objekte lösen aus — ein geparktes Auto wird ignoriert",
+  "LBL_PERSIST": "Track-Bestandigkeit (Sek) - ein Objekt muss so lange auf dem Bild bleiben, bevor ein Ereignis offnet (Schneeflocken leben Sekunden); 0 = aus",
   "W_NONE": "Noch keine Erkennungen.",
   "W_MOTION": "Bewegung",
   "W_CLIP": "Video",

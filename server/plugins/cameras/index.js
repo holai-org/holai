@@ -213,6 +213,48 @@ class CamerasPlugin {
     }
   }
 
+  /** Boot reconcile. The worker keeps its desired state in RAM: after a host
+   *  reboot / image rebuild the detector container comes up EMPTY and —
+   *  without a push here — detection stays dead until the admin happens to
+   *  open the cameras page (the GET /status reconcile below). Warmup pushes
+   *  the stored config at core boot, retrying briefly while the worker
+   *  container is still starting up itself. */
+  warmup(ctx) {
+    let tries = 0;
+    const push = async () => {
+      tries += 1;
+      const applied = await CamerasPlugin._pushConfig(ctx); // best effort, never throws
+      if (applied.ok) {
+        ctx.logger.info('cameras: config pushed to the detector (boot reconcile)');
+        return;
+      }
+      if (tries < 6) {
+        this._bootTimer = setTimeout(push, 20 * 1000);
+        this._bootTimer.unref?.();
+      } else {
+        ctx.logger.warn(`cameras: detector unreachable after boot — config applies on the next admin change or status poll (${applied.error})`);
+      }
+    };
+    void push();
+    // periodic drift check: a RESTARTED detector container loses its RAM
+    // state too — the stored config must re-apply even when nobody opens
+    // the cameras page (cheap cadence: a matching worker costs one /health)
+    this._reconTimer = setInterval(async () => {
+      try {
+        const health = await CamerasPlugin._health(ctx);
+        if (!health.reachable) return;
+        const store = CamerasPlugin._readStore(ctx);
+        const want = store.cameras.filter((c) => c.enabled).map((c) => c.id).sort().join(',');
+        const have = (health.cameras || []).map((c) => c.id).sort().join(',');
+        if (want !== have) {
+          await CamerasPlugin._pushConfig(ctx);
+          ctx.logger.info('cameras: config re-applied to the detector (drift)');
+        }
+      } catch { /* best effort */ }
+    }, 5 * 60 * 1000);
+    this._reconTimer.unref?.();
+  }
+
   routes(ctx) {
     return [
       // overview for the admin page: worker, media + slice of the settings
@@ -847,6 +889,9 @@ function clipSettings(req, current = {}) {
     minArea: clamp(req?.minArea, 0, 50, current.minArea ?? 0.3),
     // only MOVING objects trigger: a parked car is furniture, not a visit
     ignoreStatic: req?.ignoreStatic !== undefined ? Boolean(req.ignoreStatic) : (current.ignoreStatic !== false),
+    // persistence gate (sec): a track id must live this long before an event
+    // may open — snow flakes pass the motion gate but their ids die young
+    persist: clamp(req?.persist, 0, 30, current.persist ?? 0),
     // failed uploads stay local and retry when the storage is back
     bufferLocal: req?.bufferLocal !== undefined ? Boolean(req.bufferLocal) : (current.bufferLocal !== false),
     model,

@@ -90,6 +90,7 @@
   "ROI_CANCEL": "Zamknij edytor ROI",
   "LBL_MIN_SIZE": "Minimalny rozmiar obiektu (% klatki) — mniejsze są ignorowane (śnieg, owady); 0 = wył",
   "LBL_IGNORE_STATIC": "Reagują tylko ruchome obiekty — zaparkowany samochód jest ignorowany",
+  "LBL_PERSIST": "Trwalosc sladu (sek) - obiekt musi pozostac na ekranie tyle czasu, zanim otworzy sie zdarzenie (platki sniegu zyja sekundy); 0 = wyl",
   "W_NONE": "Nie ma jeszcze detekcji.",
   "W_MOTION": "ruch",
   "W_CLIP": "nagranie",

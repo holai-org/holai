@@ -90,6 +90,7 @@
   "ROI_CANCEL": "ROI-editor sluiten",
   "LBL_MIN_SIZE": "Minimale objectgrootte (% van het beeld) — kleiner wordt genegeerd (sneeuw, insecten); 0 = uit",
   "LBL_IGNORE_STATIC": "Alleen bewegende objecten triggeren — een geparkeerde auto wordt genegeerd",
+  "LBL_PERSIST": "Track-persistentie (sec) - een object moet zo lang op het beeld blijven voordat een event opent (sneeuwvlokken leven seconden); 0 = uit",
   "W_NONE": "Nog geen detecties.",
   "W_MOTION": "beweging",
   "W_CLIP": "clip",

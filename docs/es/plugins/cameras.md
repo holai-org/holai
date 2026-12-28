@@ -32,6 +32,10 @@ en runtime: cada cambio de configuración se EMPUJA al worker vivo (las
 cámaras aparecen/desaparecen sin reinicio). Lo que no puede hacer desde
 dentro de su propio contenedor es el build de docker en sí — el endpoint de
 estado informa exactamente de esa instrucción.
+El mismo empujon tambien ocurre en el ARRANQUE DEL NUCLEO (conciliacion de
+calentamiento): tras un reinicio el contenedor detector arranca vacio, y la
+configuracion guardada se vuelve a aplicar automaticamente — no hace falta
+abrir la pagina.
 
 ## Configuración de cámaras (página de administración `#/pui/cameras`)
 
@@ -60,7 +64,7 @@ nunca en código:
     también cuenta como estática — solo en el modo sin rastreador esas cajas
     se quedan), más una lista `excludeLabels` por cámara (etiquetas cuyas
    detecciones se descartan del almacenamiento — el flujo se sigue viendo en
-       vivo).
+       vivo). `persist` (persistencia del rastro, segundos) es el amortiguador de la nevada: un id de rastro debe VIVIR este tiempo antes de abrir un evento — los copos de precipitacion caen rapido, el filtro de movimiento no los retiene, pero sus ids mueren tras una muestra o dos, un visitante real permanece mas tiempo en pantalla; por defecto 0 = off, 2–3 s doman una nevada.
 3. **ROI — región de interés** (por cámara, se edita en la vista en vivo): el
    pequeño botón de mostrar/ocultar del vídeo abre una superposición
    transparente con el polígono de la zona vigilada — empieza como el

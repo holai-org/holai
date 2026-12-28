@@ -33,6 +33,10 @@ au runtime : chaque changement de config est POUSSE au worker en vie (les
 caméras apparaissent/disparaissent sans redémarrage). Ce qu'il ne peut
 pas faire depuis son propre conteneur, c'est le build docker lui-même —
 l'endpoint de statut signale exactement cette instruction.
+Le meme push s'execute aussi au DEMARRAGE DU NOYAU (reconciliation de
+warm-up) : apres un redemarrage, le conteneur detecteur demarre vide, et la
+config enregistree est reappliquee automatiquement — pas besoin d'ouvrir la
+page.
 
 ## Configuration des caméras (page admin `#/pui/cameras`)
 
@@ -60,7 +64,7 @@ le code :
     piste à cause du churn du tracker, ou pas de coordonnées) compte aussi
     comme statique — seulement en mode sans tracker ces boîtes restent), plus une liste `excludeLabels` par caméra (étiquettes dont les
    détections sont écartées du stockage — le flux reste quand même
-       surveillé en direct).
+       surveillé en direct). `persist` (persistance de la piste, secondes) est l'amortisseur de neeige : un id de piste doit VIVRE aussi longtemps avant qu'un evenement s'ouvre — les flocons de precipitations tombent vite, le filtre de mouvement ne les retient pas, mais leurs ids meurent apres un echantillon ou deux, un vrai visiteur reste plus longtemps a l'ecran ; par defaut 0 = off, 2–3 s domptent une neige.
 3. **ROI — région d'intérêt** (par caméra, éditée sur la vue en direct) : le
    petit bouton afficher/masquer sur la vidéo ouvre une superposition
    transparente avec le polygone de la zone surveillée — il part de

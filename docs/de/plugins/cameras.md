@@ -31,6 +31,10 @@ zur Laufzeit: Jede Konfigurationsänderung wird GEPUSHT zum laufenden Worker
 (Kameras erscheinen/verschwinden ohne Restart). Was er nicht aus seinem
 eigenen Container heraus kann, ist der Docker-Build selbst — der
 Status-Endpunkt berichtet genau diese Anweisung.
+Derselbe Push lauft auch beim KERNSTART (Warm-up-Abgleich): nach einem
+Neustart kommt der Detektor-Container leer hoch, und die gespeicherte
+Konfiguration wird automatisch erneut angewendet — ein Seitenbesuch ist
+nicht notig.
 
 ## Kamera-Einrichtung (Admin-Seite `#/pui/cameras`)
 
@@ -57,7 +61,7 @@ Alle Credentials werden von der Admin-Seite eingegeben, nie im Code:
     Track-id durch Tracker-Churn oder keine Koordinaten) gilt ebenfalls als
     statisch — nur im trackerlosen Modus bleiben solche Boxen), plus eine
    `excludeLabels`-Liste pro Kamera (Labels, deren Erkennungen aus dem Storage verworfen werden — der
-       Stream wird trotzdem live beobachtet).
+       Stream wird trotzdem live beobachtet). `persist` (Track-Bestandigkeit, Sekunden) ist der Schneefall-Dampfer: eine Track-ID muss SO LANGE leben, bevor ein Ereignis offnet — Niederschlagsflocken fallen schnell, der Bewegungsfilter halt sie nicht, aber ihre IDs sterben nach einem Sample oder zwei, ein echter Besuchter bleibt langer auf dem Bild; Default 0 = aus, 2–3 s zahmen einen Schneefall.
 3. **ROI — Interessensbereich** (pro Kamera, bearbeitet in der Live-Ansicht):
    der kleine Ein-/Ausblende-Knopf auf dem Video öffnet ein transparentes
    Overlay mit dem Polygon des überwachten Bereichs — es startet als

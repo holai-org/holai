@@ -27,6 +27,9 @@ Plugin *sprawdza* workera (zdrowie w UI statusu) i *zarządza* nim w
 czasie pracy: każda zmiana konfiguracji jest PUSHOWANA do żywego workera (kamery
 pojawiają się/znikają bez restartu). Czego nie może zrobić z własnego kontenera, to sama budowa dockera — endpoint statusu raportuje dokładnie
 tę instrukcję.
+Ten sam push wykonuje sie tez przy STARCIE RDZENIA (reconcile warm-up): po
+restarcie kontener detektora wstaje pusty, a zapisana konfiguracja jest
+nakladana automatycznie — nie trzeba otwierac strony.
 
 ## Konfiguracja kamer (strona administracyjna `#/pui/cameras`)
 
@@ -52,7 +55,7 @@ Wszystkie poświadczenia są wprowadzane z panelu administracyjnego, nigdy w kod
     albo brak współrzędnych), też liczy się jako statyczna — dopiero w trybie
     bez trackera takie ramki zostają), plus per kamera
    lista `excludeLabels` (etykiety, których detekcje są odrzucane przy przechowywaniu —
-       strumień nadal jest oglądany na żywo).
+       strumień nadal jest oglądany na żywo). `persist` (trwalosc sladu, sekundy) to hamulec na sniezycy: id sladu musi PRZEZYC tyle, zanim otworzy sie zdarzenie — platki opadow spadaja szybko, bramka ruchu ich nie powstrzyma, ale ich id umieraja po probie-dwie, prawdziwy gosc zostaje na ekranie dluzej; domyslnie 0 = wyl, 2–3 s okieznaja sniezycy.
 3. **ROI — obszar zainteresowania** (per kamera, edytowany na podglądzie na
    żywo): mały przycisk pokazywania/ukrywania na wideo otwiera przezroczysty
    overlay z wielokątem obserwowanego obszaru — na starcie to PEŁNA KLATKA

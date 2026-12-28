@@ -113,12 +113,40 @@ function handler(spec, init = {}) {
   // push degrades gracefully when the worker is down
   check('worker unreachable is degraded not thrown', good.body.applied && good.body.applied.ok === false, good.body.applied);
 
+  // boot reconcile: after a host reboot / image rebuild the detector container
+  // comes up EMPTY — warmup must push the stored config at core boot, or
+  // detection stays dead until the admin opens the cameras page
+  {
+    const pushed = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      pushed.push({ url: String(url), body: JSON.parse(opts.body) });
+      return { ok: true, json: async () => ({ applied: true }) };
+    };
+    try {
+      await plugin.warmup(ctx);
+      await new Promise((r) => setTimeout(r, 30));
+      const cfg = pushed.find((p) => p.url.endsWith('/config'));
+      check('warmup pushes config to the worker at boot', pushed.length === 1 && Boolean(cfg), pushed);
+      check('warmup push carries the cameras + storage', cfg?.body?.cameras?.length >= 1 && Boolean(cfg.body.storage), cfg?.body);
+    } finally {
+      clearTimeout(plugin._bootTimer);
+      clearInterval(plugin._reconTimer);
+      globalThis.fetch = realFetch;
+    }
+  }
+
   // settings round trip
   const put = await handler(routes.find((r) => r.method === 'PUT' && r.path === '/settings'), {
-    body: { retentionDays: 45, storage: { drive: { folderId: 'F1', serviceAccountJson: '{"type":"service_account"}' },
+    body: { retentionDays: 45, persist: 2.5, storage: { drive: { folderId: 'F1', serviceAccountJson: '{"type":"service_account"}' },
       ftp: { host: 'f.example.com', user: 'u' }, s3: { bucket: 'b', accessKey: 'k', secretKey: 's' } } },
   });
   check('settings saved + applied attempt', put.body?.ok === true && put.body.retentionDays === 45, put.body);
+  check('persist setting round-trips and is pushed', put.body.settings?.persist === 2.5, put.body.settings);
+  const badPersist = await handler(routes.find((r) => r.method === 'PUT' && r.path === '/settings'), {
+    body: { retentionDays: 45, persist: 999 },
+  });
+  check('persist clamps to 30 s', badPersist.body.settings?.persist === 30, badPersist.body.settings);
   check('storage described', put.body.storage.drive.configured === true
     && put.body.storage.ftp.configured === true && put.body.storage.s3.configured === true, put.body.storage);
 

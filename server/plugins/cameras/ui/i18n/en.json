@@ -90,6 +90,7 @@
   "ROI_CANCEL": "Close the ROI editor",
   "LBL_MIN_SIZE": "Min object size (% of frame) — smaller is ignored (snow, insects); 0 = off",
   "LBL_IGNORE_STATIC": "Only moving objects trigger — a parked car is ignored",
+  "LBL_PERSIST": "Track persistence (sec) - an object must stay on screen this long before an event opens (snow flakes live seconds); 0 = off",
   "W_NONE": "No detections yet.",
   "W_MOTION": "motion",
   "W_CLIP": "clip",

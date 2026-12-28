@@ -164,6 +164,13 @@
             <label class="lbl" data-i18n="LBL_IGNORE_STATIC" for="ignoreStatic" style="margin:0;flex:1">Only moving objects trigger — a parked car is ignored</label>
           </div>
         </div>
+        <div class="row">
+          <div style="flex:1">
+            <label class="lbl" data-i18n="LBL_PERSIST">Track persistence (sec) — an object must stay on screen this long before an event opens (snow flakes live seconds); 0 = off</label>
+            <input id="persist" type="number" min="0" max="30" step="0.5" />
+          </div>
+          <div style="flex:1"></div>
+        </div>
         <div class="row" style="align-items:center">
           <input id="bufferLocal" type="checkbox" style="width:auto" checked />
           <label class="lbl" data-i18n="LBL_BUFFER" for="bufferLocal" style="margin:0;flex:1">Buffer failed uploads locally and retry until the storage is back</label>
@@ -361,6 +368,7 @@
       if ($('prec').value === '') $('prec').value = (st.settings?.precision ?? 25);
       if ($('detectSec').value === '') $('detectSec').value = (st.settings?.detectionTime ?? 0);
       if ($('minArea').value === '') $('minArea').value = (st.settings?.minArea ?? 0.3);
+if ($('persist').value === '') $('persist').value = (st.settings?.persist ?? 0);
       if ($('ignoreStatic').checked !== (st.settings?.ignoreStatic !== false)) $('ignoreStatic').checked = st.settings != null && st.settings.ignoreStatic !== false;
       if (st.settings?.model) $('model').value = st.settings.model;
       if ($('driveFolder').value === '' && st.storage.drive.folderName) $('driveFolder').placeholder = `saved: ${st.storage.drive.folderName}`;
@@ -718,6 +726,7 @@
         precision: Number($('prec').value), // detection settings
         detectionTime: Number($('detectSec').value),
         minArea: Number($('minArea').value),
+persist: Number($('persist').value),
         ignoreStatic: $('ignoreStatic').checked,
         model: $('model').value,
         bufferLocal: $('bufferLocal').checked,

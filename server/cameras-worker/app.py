@@ -99,6 +99,7 @@ _state = {
         "detectTime": 0.0,
         "minArea": 0.3,
         "ignoreStatic": True,
+        "persist": 0.0,
     },
     "threads": {},  # camId -> Thread
     "latest": {},  # camId -> {frame, lock}
@@ -548,6 +549,10 @@ def camera_loop(cam):
     track_hist = {}
     # ids already reported as "static candidate suppressed" (log once each)
     static_logged = set()
+    # id -> first-seen time: the persistence gate (settings.persist) — a track
+    # id must live ≥ N seconds before an event may open (snow flakes pass the
+    # motion gate but their ids die after a sample or two)
+    track_born = {}
     # ROI — the user-painted polygon (normalized [x,y] points): detections
     # outside it do not exist for this camera. The contour is rebuilt when
     # the frame size changes (streams can renegotiate resolution).
@@ -756,16 +761,19 @@ def camera_loop(cam):
             # per-frame detector has no ids at all — boxes stay (degrade).
             min_area = float(_state["settings"].get("minArea", 0.3) or 0) / 100.0
             ignore_static = _state["settings"].get("ignoreStatic", True) is not False
-            if min_area > 0 or ignore_static:
+            track_age = float(_state["settings"].get("persist", 0) or 0)
+            if min_area > 0 or ignore_static or track_age > 0:
                 kept = []
                 for o in objects:
+                    tid = o.get("id")
+                    if tid is not None:
+                        track_born.setdefault(tid, now)  # persistence gate input
                     if (
                         min_area > 0
                         and o.get("area") is not None
                         and o["area"] < min_area
                     ):
                         continue
-                    tid = o.get("id")
                     if (
                         ignore_static
                         and TRACKER != "none"
@@ -800,12 +808,16 @@ def camera_loop(cam):
                             continue  # did not move since the last sample
                     kept.append(o)
                 objects = kept
-                if len(track_hist) > 256:  # ids churn — drop the long unseen
+                if len(track_hist) > 256 or len(track_born) > 256:
+                    # ids churn — drop the long unseen
                     cutoff_t = now - 600
                     track_hist = {
                         k: v for k, v in track_hist.items() if v[2] >= cutoff_t
                     }
                     static_logged = {t for t in static_logged if t in track_hist}
+                    track_born = {
+                        k: v for k, v in track_born.items() if k in track_hist
+                    }
             for o in objects:
                 o.pop("cx", None)
                 o.pop("cy", None)
@@ -836,6 +848,17 @@ def camera_loop(cam):
                 if o.get("id") is None
                 or now - seen_tracks.get(o["id"], 0.0) > TRACK_TTL
             ]
+            if track_age > 0 and TRACKER != "none":
+                # persistence gate: the id must have LIVED ≥ track_age seconds
+                # — snow flakes/insects pass the motion gate (they really do
+                # move) but their track ids die young, a real visitor stays
+                # on screen longer and opens the event on a later sample
+                fresh = [
+                    o
+                    for o in fresh
+                    if o.get("id") is None
+                    or now - track_born.get(o["id"], now) >= track_age
+                ]
             if event is not None:
                 event["last_seen"] = now  # any sighting keeps the window alive
                 # every id sighted during the event belongs to it — end_event
@@ -1276,6 +1299,11 @@ def apply_config(cfg):
         # an object must MOVE between two samples to matter: a parked car
         # never does, a walking person does within one DETECT_INTERVAL step
         "ignoreStatic": s.get("ignoreStatic", True) is not False,
+        # persistence gate: a track id must live this many seconds before an
+        # event may open. Precipitation passes the motion gate (a flake falls
+        # fast) but its ids die after a sample or two — a real visitor stays
+        # on screen longer. 0 = off.
+        "persist": max(0.0, min(30.0, float(s.get("persist", 0) or 0))),
         # buffer failed uploads locally and retry when the destination is up
         "bufferLocal": s.get("bufferLocal", True) is not False,
     }
