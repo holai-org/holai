@@ -46,6 +46,27 @@
   .dialog { background: hsl(0 0% 100%); border-radius: 12px; padding: 18px; max-width: 420px; color: hsl(0 0% 10%); }
   .dialog { background: hsl(240 10% 14%); color: white; }
 
+  .tele-dev { border: 1px solid hsl(240 6% 26%); border-radius: 10px; padding: 10px 12px; margin: 8px 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .tele-dev .dot { width: 9px; height: 9px; border-radius: 50%; background: hsl(0 60% 50%); flex: none; align-self: center; }
+  .tele-dev .dot.on { background: hsl(140 65% 45%); }
+  .tele-dev b { font-size: 13.5px; }
+  .tele-dev .vals { font-size: 13px; opacity: 0.85; }
+  .tele-dev .seen { font-size: 11.5px; opacity: 0.55; margin-left: auto; }
+  .req { color: hsl(0 70% 55%); }
+
+  /* chart modal (page analog of the dashboard widget sparklines) */
+  .dialog.wide { max-width: 900px; width: min(900px, 94vw); }
+  #chCanvas { width: 100%; height: auto; border-radius: 8px; }
+  #chPeriods { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  #chPeriods button.cur { background: hsl(240 6% 30%); border-color: transparent; }
+  html.light #chPeriods button.cur { background: hsl(240 6% 30%); color: white; }
+  #chTotals { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; margin: 6px 0; }
+  #chTotals b { font-weight: 600; }
+  #chHint { font-size: 11.5px; opacity: 0.6; margin-top: 6px; }
+  .grow { flex: 1; min-width: 140px; }
+  .dialog select { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; font-size: 13px; }
+  .dialog input[type="date"] { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid hsl(240 6% 30%); background: transparent; color: inherit; font-size: 13px; }
+
   /* the dashboard's common theme switch: html.light restores the white palette */
   html.light body { background: hsl(0 0% 100%); color: hsl(240 10% 10%); }
   html.light code { background: hsl(240 6% 92%); }
@@ -89,13 +110,24 @@
         <button class="act primary" id="saveBtn" data-i18n="BTN_SAVE">Save</button>
         <a id="dlLink"><button class="act" id="dlBtn" data-i18n="BTN_DOWNLOAD">⬇ Download .yaml</button></a>
         <button class="act danger" id="delBtn" data-i18n="BTN_DELETE">🗑 Delete</button>
+        <button class="act" id="secBtn" data-i18n="BTN_SECRETS">🔒 Secrets</button>
         <span style="flex:1"></span>
         <button class="act" id="flashBtn" data-i18n-title="TITLE_FLASH" data-i18n="BTN_FLASH" title="Compile the YAML and open the browser flash wizard (ESP Web Tools)">⚡ Compile &amp; flash to device</button>
-        <a id="webBtn" href="https://web.esphome.io/?dashboard_install" target="_blank" rel="noopener"><button class="act" data-i18n="BTN_WEB">🌐 Install via ESPHome Web</button></a>
       </div>
       <div id="status"></div>
+      <details id="buildLog" style="margin-top:8px" hidden>
+        <summary data-i18n="BUILD_LOG">Build log (last lines)</summary>
+        <pre id="buildLogPre" style="white-space:pre-wrap;font-size:11.5px;max-height:220px;overflow:auto;border:1px solid hsl(240 6% 26%);border-radius:8px;padding:8px"></pre>
+      </details>
       <esp-web-install-button id="espButton" manifest=""></esp-web-install-button>
     </div>
+  </div>
+
+  <div class="panel" id="telePanel" style="margin-top:16px">
+    <div class="row">
+      <h2 style="margin:0" data-i18n="TELE_TITLE">Devices — live readings</h2>
+    </div>
+    <div id="teleList" style="margin-top:10px"></div>
   </div>
 
   <div class="dialog-back" id="confirmDel">
@@ -109,16 +141,94 @@
     </div>
   </div>
 
-<script src="/plugins-i18n.js"></script>
+  <div class="dialog-back" id="chartDialog">
+    <div class="dialog wide">
+      <div class="row" style="align-items:center">
+        <b id="chName" style="flex:1;font-size:14px"></b>
+        <button class="act" id="chClose" data-i18n="CH_CLOSE">Close</button>
+      </div>
+      <div class="row">
+        <div class="grow">
+          <label class="lbl" for="chCode" data-i18n="CH_CODE">Reading</label>
+          <select id="chCode"></select>
+        </div>
+        <div class="grow">
+          <label class="lbl" for="chBucket" data-i18n="CH_BUCKET">Interval</label>
+          <select id="chBucket">
+            <option value="0" data-i18n="CH_AUTO">auto</option>
+            <option value="300000">5 min</option>
+            <option value="900000">15 min</option>
+            <option value="1800000">30 min</option>
+            <option value="3600000">1 h</option>
+            <option value="86400000">1 day</option>
+            <option value="2592000000">1 month</option>
+          </select>
+        </div>
+      </div>
+      <div id="chPeriods"></div>
+      <div class="row" id="chCustom" hidden>
+        <div class="grow"><label class="lbl" for="chFrom" data-i18n="CH_FROM">From</label><input type="date" id="chFrom" /></div>
+        <div class="grow"><label class="lbl" for="chTo" data-i18n="CH_TO">To</label><input type="date" id="chTo" /></div>
+        <button class="act primary" id="chApply" data-i18n="CH_APPLY">Show</button>
+      </div>
+      <div id="chTotals"></div>
+      <canvas id="chCanvas" width="820" height="280"></canvas>
+      <div id="chHint"></div>
+    </div>
+  </div>
+
+  <div class="dialog-back" id="secretsDialog">
+    <div class="dialog" style="max-width:520px">
+      <b data-i18n="SEC_TITLE">Device secrets</b>
+      <p style="font-size:13px" data-i18n="SEC_HINT">Written into secrets.yaml at compile time — Wi-Fi for the device and the address/token for reporting to holai. The ingest token comes from the 🔑 button on the main page.</p>
+      <label class="lbl" for="sec_wifi_ssid"><span data-i18n="SEC_SSID">Wi-Fi SSID</span> <span class="req">*</span></label>
+      <input id="sec_wifi_ssid" />
+      <label class="lbl" for="sec_wifi_password"><span data-i18n="SEC_PASS">Wi-Fi password</span> <span class="req">*</span></label>
+      <div class="row" style="gap:6px">
+        <input id="sec_wifi_password" type="password" style="flex:1" />
+        <button class="act" id="secEye" data-i18n-title="SEC_EYE" title="Show/hide the Wi-Fi password">👁</button>
+      </div>
+      <label class="lbl" data-i18n="SEC_URL_AUTO">holai ingest address (derived automatically)</label>
+      <input id="sec_holai_core_url" readonly style="font-family:ui-monospace,Consolas,monospace;font-size:12px;opacity:0.75" />
+      <label class="lbl" for="sec_ingest_token"><span data-i18n="SEC_TOKEN">Ingest token</span> <span class="req">*</span></label>
+      <div class="row" style="gap:6px">
+        <input id="sec_ingest_token" style="flex:1;font-family:ui-monospace,Consolas,monospace;font-size:12px" />
+        <button class="act" id="secRegen" data-i18n-title="SEC_REGEN" title="Regenerate the token (the old one stops working — devices must get the new one)">↻</button>
+      </div>
+      <label class="lbl" for="sec_api_key" data-i18n="SEC_APIKEY">API key (voice satellite only)</label>
+      <input id="sec_api_key" type="password" />
+      <p style="font-size:11.5px;opacity:0.6;margin:2px 0 6px" data-i18n="SEC_APIKEY_HINT">Encryption key for the voice satellite preset only — the native-API channel it streams voice over. Sensor and light devices don't use it; leave empty.</p>
+      <div id="secSleepBox" hidden>
+        <label class="lbl" style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <input id="sec_deep_sleep" type="checkbox" style="width:auto" />
+          <span data-i18n="SEC_SLEEP">Power saving — deep sleep between pushes</span>
+        </label>
+        <div id="secSleepMin" style="display:none;gap:6px;margin:4px 0 0;align-items:center">
+          <label class="lbl" for="sec_deep_sleep_minutes" style="flex:1;margin:0" data-i18n="SEC_SLEEP_MIN">Sleep between pushes (minutes)</label>
+          <input id="sec_deep_sleep_minutes" type="number" min="1" max="240" value="5" style="width:90px" />
+        </div>
+        <p style="font-size:11.5px;opacity:0.6;margin:2px 0 6px" data-i18n="SEC_SLEEP_HINT">For battery sensor nodes: the device wakes, reads the sensors, pushes once and sleeps. Reflashing needs the device awake (it is, briefly, every cycle) — or hold the BOOT button while plugging USB.</p>
+      </div>
+      <p style="font-size:11.5px;opacity:0.55;margin:8px 0 0" data-i18n="SEC_REQ">* required</p>
+      <div class="row" style="justify-content:flex-end;margin-top:8px">
+        <button class="act" id="secClose" data-i18n="BTN_CANCEL">Cancel</button>
+        <button class="act primary" id="secSave" data-i18n="BTN_SAVE">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/plugins-i18n.js"></script>
 <script type="module">
-  // esp-web-tools from its official CDN (needs internet once, like the page-open itself)
-  import 'https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module';
+  // esp-web-tools served from the plugin itself (ui/vendor/) — no internet
+  // needed to open the page; the modules came from unpkg esp-web-tools@10
+  import '/plugins-ui/esphome/vendor/install-button.js';
 
   const TOKEN_KEY = 'holai_token';
   const BASE = '/api/v1/plugins/esphome';
   const t = (k, v) => window.holaiT.t(k, v);
 
-  const token = localStorage.getItem(TOKEN_KEY);
+  // mutable: a dashboard re-login rotates the token — see the storage listener
+  let token = localStorage.getItem(TOKEN_KEY);
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
 
   const $ = (id) => document.getElementById(id);
@@ -143,12 +253,319 @@
       const data = await req('/configs');
       presets = data.presets; custom = data.custom;
       const s = await req('/status');
-      $('cliInfo').textContent = s.cliAvailable
+      $('cliInfo').textContent = s.canFlash
         ? t('CLI_OK')
         : t('CLI_NO');
     } catch (err) { status(err.message, true); }
     render();
+    refreshTelemetry();
   }
+
+  /* ---- devices (live readings pushed by the flashed devices) ---- */
+
+  let tele = null;
+
+  async function refreshTelemetry() {
+    try { tele = await req('/telemetry'); } catch { tele = null; }
+    renderTelemetry();
+  }
+
+  // devices come and go — keep the panel live (pause while the tab is hidden)
+  setInterval(() => { if (!document.hidden && tele) refreshTelemetry(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && tele) refreshTelemetry(); });
+
+  function agoStr(ts) {
+    const s = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 1000));
+    if (s < 60) return t('AGO_S', { n: s });
+    const m = Math.round(s / 60);
+    if (m < 60) return t('AGO_M', { n: m });
+    const h = Math.round(m / 60);
+    return t('AGO_H', { n: h });
+  }
+
+  function renderTelemetry() {
+    const box = $('teleList');
+    if (!tele) return;
+    const names = Object.keys(tele.devices || {});
+    if (!names.length) { box.innerHTML = `<span class="sub" style="font-size:12.5px">${t('TELE_NONE')}</span>`; return; }
+    box.innerHTML = names.sort().map((name) => {
+      const d = tele.devices[name];
+      // cadence-aware freshness: a deep-sleep device pushes minutes apart on
+      // purpose — the dot stays green across its (normal) long gaps
+      const h = d.history || [];
+      let window = 5 * 60 * 1000;
+      if (h.length >= 2) {
+        const gap = new Date(h[h.length - 1].ts).getTime() - new Date(h[h.length - 2].ts).getTime();
+        window = Math.max(window, gap * 2 + 60000);
+      }
+      const on = (Date.now() - new Date(d.ts).getTime()) < window;
+      const vals = Object.entries(d.readings || {}).map(([k, v]) => `${escapeHtml(k)} ${escapeHtml(v)}`).join(' · ');
+      const alias = (d.aliases && d.aliases[0]) || '';
+      return `<div class="tele-dev">
+        <span class="dot ${on ? 'on' : ''}" title="${on ? t('TELE_ONLINE') : t('TELE_OFFLINE')}"></span>
+        <b title="${escapeHtml(alias ? `${name} — ${alias}` : name)}">${escapeHtml(alias || name)}</b>
+        <span class="vals">${vals}</span>
+        <span class="seen">${t('TELE_LAST', { ago: agoStr(d.ts) })}</span>
+        <button class="act" data-i18n-title="T_CHART" title="Charts" onclick='openChart(${esc(name)})' style="flex:none;padding:0 6px">📊</button>
+        <button class="act" data-i18n-title="T_ALIAS" title="Aliases for the assistant" onclick='editAliases(${esc(name)})' style="flex:none;padding:0 6px">✏</button>
+      </div>`;
+    }).join('');
+  }
+
+  $('secRegen').onclick = async () => {
+    if (!window.confirm(t('ROT_CONFIRM'))) return;
+    try {
+      const r = await req('/telemetry/token', { method: 'POST' });
+      $('sec_ingest_token').value = r.token;
+    } catch (err) { status(err.message, true); }
+  };
+
+  // ✏ per-device aliases: what the assistant additionally understands
+  window.editAliases = async (name) => {
+    const d = tele?.devices?.[name];
+    const val = window.prompt(t('ALIAS_PROMPT'), (d?.aliases || []).join(', '));
+    if (val === null) return;
+    try {
+      await req(`/telemetry/${encodeURIComponent(name)}/aliases`, { method: 'PUT', body: JSON.stringify({ aliases: val }) });
+      status(t('ALIAS_SAVED'));
+      await refreshTelemetry();
+    } catch (err) { status(err.message, true); }
+  };
+
+  /* ---- charts: push history per reading (same flow as the tuya page) ---- */
+
+  const LABELS = {
+    temperatureC: 'LBL_TEMPERATURE', humidityPercent: 'LBL_HUMIDITY', pressureHpa: 'LBL_PRESSURE',
+    batteryPercent: 'LBL_BATTERY', batteryV: 'LBL_BATTERY_V', lightOn: 'LBL_LIGHT',
+  };
+  const UNIT_RULES = [
+    [/Percent$/i, '%'], [/Hpa$/i, ' hPa'], [/Kpa$/i, ' kPa'], [/Lux$/i, ' lx'],
+    [/Kwh$/i, ' kWh'], [/Ppm$/i, ' ppm'], [/Mv$/i, ' mV'], [/Ma$/i, ' mA'],
+    [/Cm$/i, ' cm'], [/Mm$/i, ' mm'], [/V$/i, ' V'], [/C$/i, ' °C'],
+    [/F$/i, ' °F'], [/W$/i, ' W'],
+  ];
+  function labelOf(code) {
+    const k = LABELS[code];
+    if (k) { const w = t(k); if (w !== k) return w; }
+    return code.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  }
+  const unitOf = (code) => (UNIT_RULES.find(([re]) => re.test(code)) || [])[1] || '';
+
+  const PERIODS = [[7, 'CH_7D'], [30, 'CH_30D'], [90, 'CH_90D'], [180, 'CH_180D'], [365, 'CH_1Y'], [0, 'CH_CUSTOM']];
+  let chDev = null;
+  let chPeriod = 7;
+  let chData = null;
+  let chUnit = '';
+
+  function esc2(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function fmtStamp(ms, bucket) {
+    const d = new Date(ms);
+    const p2 = (n) => String(n).padStart(2, '0');
+    if (bucket >= 86400000) return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  }
+  function fmtNum(v) {
+    return Math.abs(v) >= 1000 ? (Math.round(v * 10) / 10).toLocaleString() : String(Math.round(v * 100) / 100);
+  }
+
+  function renderPeriods() {
+    $('chPeriods').innerHTML = PERIODS.map(([days, key]) =>
+      `<button class="act ${chPeriod === days ? 'cur' : ''}" data-days="${days}">${esc2(t(key))}</button>`).join('');
+    $('chCustom').hidden = chPeriod !== 0;
+  }
+
+  window.openChart = async (name) => {
+    chDev = name;
+    if (chPeriod === 0) chPeriod = 7;
+    $('chName').textContent = name;
+    const end = new Date();
+    $('chFrom').value = new Date(end.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+    $('chTo').value = end.toISOString().slice(0, 10);
+    $('chCode').innerHTML = '';
+    renderPeriods();
+    $('chartDialog').classList.add('open');
+    await loadChart();
+  };
+
+  function chQs() {
+    const now = Date.now();
+    let from;
+    let to = now;
+    if (chPeriod === 0) {
+      from = Date.parse($('chFrom').value) || now - 7 * 86400000;
+      to = (Date.parse($('chTo').value) || now) + 86400000;
+    } else {
+      from = now - chPeriod * 86400000;
+    }
+    const bucket = Number($('chBucket').value) || 0;
+    const code = $('chCode').value ? `&code=${encodeURIComponent($('chCode').value)}` : '';
+    return `from=${encodeURIComponent(Math.floor(from))}&to=${encodeURIComponent(Math.floor(to))}${bucket ? `&bucket=${bucket}` : ''}${code}`;
+  }
+
+  async function loadChart() {
+    if (!chDev) return;
+    const cv = $('chCanvas');
+    try {
+      const j = await req(`/telemetry/${encodeURIComponent(chDev)}/history?${chQs()}`);
+      if (Array.isArray(j.codes) && j.codes.length) {
+        const cur = j.code || $('chCode').value;
+        $('chCode').innerHTML = j.codes.map((c) => `<option value="${esc2(c)}" ${c === cur ? 'selected' : ''}>${esc2(labelOf(c))}</option>`).join('');
+      }
+      $('chHint').textContent = j.empty ? t('CH_NO_DATA') : `${t('S_SAMPLES')}: ${j.sampleCount}`;
+      if (j.empty) { $('chTotals').innerHTML = ''; drawCanvas(null); return; }
+      chUnit = unitOf(j.code);
+      $('chTotals').innerHTML =
+        `<span>${t('CH_AVG')} <b>${esc2(fmtNum(j.avg ?? 0))}${esc2(chUnit)}</b></span>` +
+        `<span>${t('CH_MIN')} <b>${esc2(fmtNum(j.min ?? 0))}${esc2(chUnit)}</b></span>` +
+        `<span>${t('CH_MAX')} <b>${esc2(fmtNum(j.max ?? 0))}${esc2(chUnit)}</b></span>`;
+      drawCanvas(j);
+    } catch (e) {
+      $('chTotals').innerHTML = `<span style="color:hsl(0 70% 55%)">${esc2(e.message)}</span>`;
+      drawCanvas(null);
+    }
+  }
+
+  function drawCanvas(j) {
+    chData = j && j.series && j.series.length ? j : null;
+    drawChartBase();
+    drawHover();
+  }
+
+  function drawChartBase() {
+    const j = chData;
+    const cv = $('chCanvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width;
+    const H = cv.height;
+    const light = document.documentElement.classList.contains('light');
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = light ? '#fff' : '#0d0d14';
+    ctx.fillRect(0, 0, W, H);
+    if (!j || !j.series || !j.series.length) {
+      ctx.fillStyle = light ? '#444' : '#889';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(t('CH_NO_DATA'), W / 2 - 40, H / 2);
+      return;
+    }
+    // a single bucket still deserves a line
+    if (j.series.length === 1) {
+      const half = Math.max(j.bucketMs / 2, 5 * 60000);
+      const [t0p, v0] = j.series[0];
+      j.series = [[t0p - half, v0], [t0p + half, v0]];
+    }
+    const padL = 58, padB = 30, padT = 12, padR = 20;
+    const color = light ? '#222' : '#dfe3f2';
+    const gridC = light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)';
+    const vals = j.series.map((p) => p[1]);
+    const t0 = j.series[0][0];
+    const t1 = j.series[j.series.length - 1][0];
+    const yMin = Math.min(0, ...vals);
+    const yMax = Math.max(...vals) || 1;
+    const X = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (W - padL - padR);
+    const Y = (v) => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * (H - padT - padB);
+    ctx._X = X; ctx._t0 = t0; ctx._t1 = t1; ctx._Y = Y;
+
+    ctx.strokeStyle = gridC;
+    ctx.fillStyle = color;
+    ctx.font = '10.5px monospace';
+    for (let i = 0; i <= 4; i++) {
+      const v = yMin + ((yMax - yMin) * i) / 4;
+      const y = Y(v);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.fillText(fmtNum(v), 4, y + 3);
+    }
+    const ticks = Math.min(6, j.series.length - 1);
+    for (let i = 0; i <= ticks; i++) {
+      const frac = i / ticks;
+      const tt = t0 + (t1 - t0) * frac;
+      const x = X(tt);
+      ctx.fillText(fmtStamp(tt, j.bucketMs), Math.min(W - 80, Math.max(4, x - 24)), H - 10);
+    }
+    ctx.strokeStyle = light ? '#2352a8' : '#7fa4ff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    j.series.forEach((p, i) => { const x = X(p[0]); const y = Y(p[1]); if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  function drawHover() {
+    const j = chData;
+    const cv = $('chCanvas');
+    if (!j || !j.series || j.series.length < 2) return;
+    const mx = cv._mx;
+    if (mx === undefined || mx === null) return;
+    const ctx = cv.getContext('2d');
+    const light = document.documentElement.classList.contains('light');
+    const X = ctx._X;
+    if (!X) return;
+    const t1 = ctx._t1;
+    const t0 = ctx._t0;
+    const mt = t0 + ((mx - 58) / Math.max(1, X(t1) - 58)) * (t1 - t0);
+    let best = 0;
+    let bestD = Infinity;
+    j.series.forEach((p, i) => {
+      const d = Math.abs(p[0] - mt);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    const p = j.series[best];
+    const x = X(p[0]);
+    const lineC = light ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.35)';
+    ctx.save();
+    ctx.strokeStyle = lineC;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, 12);
+    ctx.lineTo(x, cv.height - 30);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const label = `${fmtStamp(p[0], j.bucketMs)} · ${fmtNum(p[1])}${chUnit}`;
+    ctx.font = '11px monospace';
+    const w = ctx.measureText(label).width + 12;
+    const bx = Math.min(cv.width - w - 4, Math.max(4, x - w / 2));
+    ctx.fillStyle = light ? 'rgba(255,255,255,.94)' : 'rgba(20,22,34,.94)';
+    ctx.strokeStyle = light ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.25)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, 2, w, 18, 5);
+    else ctx.rect(bx, 2, w, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = light ? '#111' : '#eef0ff';
+    ctx.fillText(label, bx + 6, 15);
+    ctx.beginPath();
+    ctx.arc(x, ctx._Y(p[1]), 3, 0, Math.PI * 2);
+    ctx.fillStyle = light ? '#2352a8' : '#7fa4ff';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  document.addEventListener('click', async (e) => {
+    if (e.target.id === 'chartDialog') { $('chartDialog').classList.remove('open'); return; }
+    const per = e.target.closest('#chPeriods button[data-days]');
+    if (per) {
+      chPeriod = Number(per.dataset.days);
+      renderPeriods();
+      await loadChart();
+    }
+  });
+  $('chCode').addEventListener('change', () => loadChart());
+  $('chBucket').addEventListener('change', () => loadChart());
+  $('chApply').onclick = () => loadChart();
+  $('chClose').onclick = () => $('chartDialog').classList.remove('open');
+  $('chCanvas').addEventListener('mousemove', (e) => {
+    const cv = e.target;
+    const rect = cv.getBoundingClientRect();
+    cv._mx = (e.clientX - rect.left) * (cv.width / rect.width);
+    drawChartBase();
+    drawHover();
+  });
+  $('chCanvas').addEventListener('mouseleave', (e) => {
+    e.target._mx = null;
+    drawChartBase();
+  });
 
   function render() {
     $('presetList').innerHTML = presets.map((p) => `
@@ -174,7 +591,8 @@
       $('delBtn').disabled = !c.custom;
       $('delBtn').title = c.custom ? t('T_DEL_CUSTOM') : t('T_DEL_PRESET');
       $('status').textContent = '';
-      $('espButton').classList.remove('ready');
+      await refreshSecretBtn();
+      refreshInstall();
       render();
     } catch (err) { status(err.message, true); }
   };
@@ -182,6 +600,7 @@
   $('newBtn').onclick = () => {
     current = { customDraft: true, id: '', name: t('NEW_DEVICE'), chip: 'ESP32', description: '', yaml: 'esphome:\n  name: my-holai-device\n' };
     $('editorPanel').hidden = false;
+    armInstall(false); // a draft has no build — nothing to install
     $('cfgTitle').textContent = t('NEW_CONFIG');
     $('cfgMeta').textContent = t('DRAFT');
     $('cfgname').value = current.name; $('cfgdesc').value = ''; $('code').value = current.yaml;
@@ -252,17 +671,133 @@
     } catch (err) { status(err.message, true); }
   };
 
+  let flashTimer = null;
+  function showBuildLog(msg) {
+    const idx = msg.indexOf('\n');
+    const short = idx > 0 ? msg.slice(0, idx) : msg;
+    status(short, true);
+    $('buildLogPre').textContent = idx > 0 ? msg.slice(idx + 1).trim() : '';
+    $('buildLog').hidden = false;
+  }
+
+  /* ---- install button: the manifest URL carries the page token (the flash
+     wizard cannot send headers) — it must never go stale, or the wizard
+     downloads our 401 JSON and shows "Install undefined" ---- */
+  function armInstall(ready) {
+    const btn = $('espButton');
+    if (!current?.id || !ready) {
+      btn.classList.remove('ready');
+      btn.removeAttribute('manifest');
+      return;
+    }
+    btn.setAttribute('manifest', `${BASE}/build/${current.id}/manifest?token=${encodeURIComponent(token)}`);
+    btn.classList.add('ready');
+  }
+  // re-check the existing build on every config open — a freshly opened page
+  // shows the Install button right away when an artifact is already compiled
+  async function refreshInstall() {
+    if (!current?.id) return armInstall(false);
+    try {
+      const r = await fetch(`${BASE}/build/${current.id}/manifest`, { headers: { authorization: `Bearer ${token}` } });
+      armInstall(r.ok);
+    } catch { armInstall(false); }
+  }
+  // the dashboard rotates holai_token on re-login — follow it, else the armed
+  // manifest URL keeps the dead token and the wizard says "Install undefined"
+  addEventListener('storage', (e) => {
+    if (e.key !== TOKEN_KEY || !e.newValue) return;
+    token = e.newValue;
+    if ($('espButton').classList.contains('ready')) armInstall(true);
+  });
+
   $('flashBtn').onclick = async () => {
     if (!current) return;
-    status(t('ST_FLASHING'));
+    $('flashBtn').disabled = true;
+    $('buildLog').hidden = true;
+    // the previously built artifact is stale while the new one compiles —
+    // hide the install button so nobody flashes the old firmware
+    armInstall(false);
+    const ok = await save(); // ensure the edited copy exists first
+    if (!ok) { $('flashBtn').disabled = false; return; }
+    status(t('ST_COMPILING'));
+    const t0 = Date.now();
+    flashTimer = setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      status(`${t('ST_COMPILING')} [${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}]`);
+    }, 1000);
     try {
-      const ok = await save(); // ensure the edited copy exists first
-      if (!ok) return;
-      const res = await req(`/build/${current.id}`, { method: 'POST', body: JSON.stringify({}) });
+      await req(`/build/${current.id}`, { method: 'POST', body: JSON.stringify({}) });
+      clearInterval(flashTimer);
       status(t('ST_BUILD_OK'));
-      const btn = $('espButton');
-      btn.setAttribute('manifest', `${BASE}/build/${current.id}/manifest`);
-      btn.classList.add('ready');
+      // the wizard cannot send our bearer header — token rides the URL
+      armInstall(true);
+    } catch (err) {
+      clearInterval(flashTimer);
+      showBuildLog(err.message);
+    } finally {
+      $('flashBtn').disabled = false;
+    }
+  };
+
+  /* ---- per-config device secrets (secrets.yaml at compile time) ---- */
+
+  // editable in the dialog; holai_core_url is derived server-side (read-only)
+  const SEC_FIELDS = ['wifi_ssid', 'wifi_password', 'ingest_token', 'api_key'];
+
+  async function refreshSecretBtn() {
+    if (!current?.id) return;
+    try {
+      const s = await req(`/configs/${current.id}/secrets`);
+      const set = SEC_FIELDS.some((k) => s[k]);
+      $('secBtn').textContent = set ? `🔒 ${t('BTN_SECRETS_SET')}` : `🔒 ${t('BTN_SECRETS')}`;
+      $('secBtn').dataset.i18n = '';
+    } catch { /* non-admin or offline — leave the plain label */ }
+  }
+
+  $('secBtn').onclick = async () => {
+    try {
+      const s = current?.id ? await req(`/configs/${current.id}/secrets`) : {};
+      for (const k of SEC_FIELDS) $(`sec_${k}`).value = s[k] || '';
+      $('sec_holai_core_url').value = s.holai_core_url || '';
+      // deep sleep: only for sensor nodes (the voice satellite streams live,
+      // the relay light must stay awake) — hide the section for api: configs
+      const hasApi = /(^|\n)\s*api:/.test(current?.yaml || '');
+      $('secSleepBox').hidden = hasApi;
+      $('sec_deep_sleep').checked = Boolean(s.deep_sleep);
+      $('sec_deep_sleep_minutes').value = s.deep_sleep_minutes || 5;
+      $('secSleepMin').style.display = $('sec_deep_sleep').checked ? 'flex' : 'none';
+      // the password starts hidden on every open
+      $('sec_wifi_password').type = 'password';
+      $('secEye').textContent = '👁';
+      $('secretsDialog').classList.add('open');
+    } catch (err) { status(err.message, true); }
+  };
+  $('sec_deep_sleep').onchange = () => {
+    $('secSleepMin').style.display = $('sec_deep_sleep').checked ? 'flex' : 'none';
+  };
+  $('secEye').onclick = () => {
+    const inp = $('sec_wifi_password');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('secEye').textContent = show ? '🙈' : '👁';
+  };
+  $('secClose').onclick = () => $('secretsDialog').classList.remove('open');
+  $('secSave').onclick = async () => {
+    if (!current?.id) { status(t('ST_SAVE_FIRST'), true); return; }
+    try {
+      const body = {};
+      for (const k of SEC_FIELDS) body[k] = $(`sec_${k}`).value;
+      if (!$('secSleepBox').hidden) {
+        body.deep_sleep = $('sec_deep_sleep').checked;
+        body.deep_sleep_minutes = Math.max(1, Math.min(240, Math.round(Number($('sec_deep_sleep_minutes').value) || 5)));
+      }
+      await req(`/configs/${current.id}/secrets`, { method: 'PUT', body: JSON.stringify(body) });
+      // refresh the derived ingest address shown in the read-only line
+      const s = await req(`/configs/${current.id}/secrets`);
+      $('sec_holai_core_url').value = s.holai_core_url || '';
+      $('secretsDialog').classList.remove('open');
+      status(t('ST_SECRETS_SAVED'));
+      await refreshSecretBtn();
     } catch (err) { status(err.message, true); }
   };
 

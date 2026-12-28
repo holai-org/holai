@@ -30,19 +30,33 @@ def safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]", "_", name)[0:64]
 
 
-def pio_dir(base: Path) -> Path | None:
-    """The single device dir under base/.pioenvs (esphome compiles one device)."""
+def build_dir(base: Path) -> tuple[Path | None, str | None]:
+    """The device build dir — legacy `.pioenvs/<dev>` or modern
+    `.esphome/build/<dev>/build` (esphome >= 2025 writes here). Returns
+    (bin_dir, device_name)."""
     pio = base / ".pioenvs"
-    devs = sorted(d for d in pio.iterdir() if d.is_dir()) if pio.exists() else []
-    return devs[0] if devs else None
+    if pio.exists():
+        devs = sorted(d for d in pio.iterdir() if d.is_dir())
+        if devs:
+            return devs[0], devs[0].name
+    esph = base / ".esphome" / "build"
+    if esph.exists():
+        devs = sorted(d for d in esph.iterdir() if d.is_dir())
+        if devs:
+            inner = devs[0] / "build"
+            return (inner if inner.is_dir() else devs[0]), devs[0].name
+    return None, None
 
 
 def device_name(base: Path, log: str) -> str | None:
     m = re.search(r"INFO.*?location of the device config: .*?\.pioenvs[/\\]([\w-]+)", log)
     if m:
         return m.group(1)
-    d = pio_dir(base)
-    return d.name if d else None
+    m = re.search(r"\.esphome[/\\]build[/\\]([\w-]+)", log)
+    if m:
+        return m.group(1)
+    _, dev = build_dir(base)
+    return dev
 
 
 @routes.post("/compile/{bid}")
@@ -56,11 +70,16 @@ async def compile_cfg(request: web.Request) -> web.Response:
     base.mkdir(parents=True, exist_ok=True)
     (base / f"{bid}.yaml").write_text(yaml_text, encoding="utf-8")
     sp = base / "secrets.yaml"
-    if not sp.exists():
+    secrets = str(body.get("secrets") or "")
+    if secrets:
+        # always take the CURRENT secrets from the caller — a kept file would
+        # silently reuse stale Wi-Fi/token values from an earlier compile
+        sp.write_text(secrets, encoding="utf-8")
+    elif not sp.exists():
         sp.write_text(
-            str(body.get("secrets") or 'wifi_ssid: "YOUR_WIFI"\n'
-                                       'wifi_password: "YOUR_PASSWORD"\n'
-                                       'api_key: "YOUR_API_KEY"\n'),
+            'wifi_ssid: "YOUR_WIFI"\n'
+            'wifi_password: "YOUR_PASSWORD"\n'
+            'api_key: "YOUR_API_KEY"\n',
             encoding="utf-8",
         )
     async with lock:  # one compile at a time (shared toolchain)
@@ -86,19 +105,18 @@ async def compile_cfg(request: web.Request) -> web.Response:
         log = b"".join(chunks).decode("utf-8", "replace")
     if proc.returncode != 0:
         return web.json_response({"error": "compile failed", "log": log[-8000:]}, status=502)
-    dev = pio_dir(base)
-    device = device_name(base, log)
+    dev, devname = build_dir(base)
     if not dev:
-        return web.json_response({"error": "no .pioenvs output", "log": log[-8000:]}, status=502)
+        return web.json_response({"error": "no build output", "log": log[-8000:]}, status=502)
     files = {f.name: f.stat().st_size for f in dev.iterdir() if f.is_file()}
-    return web.json_response({"device": device or (dev.name), "files": files})
+    return web.json_response({"device": devname or dev.name, "files": files})
 
 
 @routes.get("/artifact/{bid}/{fname}")
 async def artifact(request: web.Request) -> web.Response:
     bid = safe(request.match_info["bid"])
     fname = safe(request.match_info["fname"])
-    dev = pio_dir(BUILD_ROOT / bid)
+    dev, _ = build_dir(BUILD_ROOT / bid)
     path = dev / fname if dev else None
     if not path or not path.is_file():
         raise web.HTTPNotFound(text=json.dumps({"error": "artifact not found"}),

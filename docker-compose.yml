@@ -27,6 +27,9 @@ services:
 
     environment:
       JWT_SECRET: ${JWT_SECRET:-holai-change-me-in-production}
+      # session-token lifetime for the dashboard/app logins (config.js defaults
+      # to 12h bare-metal; a home install wants a longer lived token)
+      JWT_TTL: ${JWT_TTL:-7d}
       # the dashboard update flow: staged requests are executed by the
       # host-side updater (updater/holai-updater.sh)
       HOLO_DEPLOY: docker
@@ -43,6 +46,9 @@ services:
       # Only works while the "flash" profile is running; without it the plugin
       # falls back to the web.esphome.io flow.
       ESPHOME_URL: ${ESPHOME_URL:-http://esphome:8009}
+      # the installer-detected LAN address of this host — the esphome plugin
+      # uses it as the ingest URL when a secrets save comes from localhost
+      HOLAI_LAN_URL: ${HOLAI_LAN_URL:-}
       # cameras plugin — detection container below; only
       # reachable while the "cameras" profile is running (status degrades).
       CAMERAS_WORKER_URL: ${CAMERAS_WORKER_URL:-http://cameras-worker:8000}

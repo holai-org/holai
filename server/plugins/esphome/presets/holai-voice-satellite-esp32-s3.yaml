@@ -1,8 +1,8 @@
 # holai voice satellite — ESP32-S3 (INMP441 I2S microphone + MAX98357A amplifier)
 #
 # A standalone smart speaker: streams audio to / from a speech assistant
-# provider over the ESPHome Voice Assistant protocol. Connect the items to
-# your holai provider endpoint or a Home Assistant instance via the API below.
+# server over the ESPHome voice-assistant protocol (native API below).
+# Connect it to the voice server you use in the API block.
 #
 # Wiring (typical ESP32-S3 dev kit):
 #   INMP441   VDD->3V3, GND->GND, SD->GPIO4, WS->GPIO5, SCK->GPIO6, L/R->GND

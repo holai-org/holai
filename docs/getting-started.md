@@ -30,11 +30,12 @@ The script asks:
 5. **Pre-built plugins** — all disabled by default; the script lists what can
    be installed in a fixed order (1 esphome, 2 google_docs, 3 cameras) and
    enables the chosen ones (sequence selection like `1 2`).
-6. **ESPHome compiling** — asked only when esphome was selected; default is
-   the web UI (flashing through web.esphome.io, nothing extra downloaded),
-   the local compile service (~+2 GB, compose `flash` profile) is explicitly
-   opted in. When cameras is selected, the `cameras` profile is offered the
-   same way.
+6. **ESPHome compiling** — asked only when esphome was selected; the local
+   compile service (~+2 GB, compose `flash` profile) is the recommended
+   choice — it compiles the plugin's YAML configs for direct browser
+   flashing. Without it web.esphome.io can only flash ready-made .bin files
+   (it cannot compile the YAML). When cameras is selected, the `cameras`
+   profile is offered the same way.
 7. **Admin password** — generate a strong one (default), keep `admin/admin`,
    or type one.
 
@@ -134,7 +135,9 @@ Useful env variables further tunable via `docker-compose.yml` mappings:
 | `STT_DETECT_LANGUAGE` | `false` disables per-recording language auto-detection |
 | `NPM_REGISTRY` | npm registry mirror for the marketplace |
 | `TOOL_TIMEOUT_MS` | tool execution timeout |
+| `JWT_TTL` | dashboard/app session-token lifetime (`7d` default in compose, `12h` bare-metal) |
 | `ESPHOME_CMD` | command of a local esphome CLI (or start the `flash` profile — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | LAN address of this host (the installer detects it, e.g. `http://192.168.1.218:8080`) — the address ESPHome devices push their readings to |
 
 ## Where is my data?
 

@@ -597,9 +597,12 @@ setup_flow() {
   if echo " $enable_plugins " | grep -q ' esphome '; then
     echo
     say "ESPHome: how should firmware compile?"
-    echo "  1) Local compile service (profile \"flash\", ~ +2 GB extra download)"
-    echo "  2) Web UI only — install through web.esphome.io (recommended, nothing extra)"
-    HOW=$(ask "Choice" "2")
+    echo "  1) Local compile service (profile \"flash\", ~ +2 GB extra download) - RECOMMENDED:"
+    echo "     it compiles the plugin YAML configs for direct browser flashing"
+    echo "  2) Web UI only - web.esphome.io cannot compile the YAML configs,"
+    echo "     it only flashes ready-made .bin files from an external ESPHome dashboard"
+    HOW=$(ask "Choice" "1")
+    if [ "$HOW" = "2" ]; then say "Without the builder the 'Compile & flash' button stays disabled."; fi
     if [ "$HOW" = "1" ]; then PROFILES="$PROFILES --profile flash"; fi
   fi
   if echo " $enable_plugins " | grep -q ' cameras '; then
@@ -669,6 +672,22 @@ EOF
     sed -i.bak '/^COMPOSE_FILE=/d' .env && rm -f .env.bak
   fi
   say ".env written."
+
+  # the esphome plugin needs the host's LAN address for device pushes — the
+  # core runs in Docker and cannot see it; detect the primary LAN IP here
+  if echo " $enable_plugins " | grep -q ' esphome '; then
+    LAN_IP=""
+    LAN_IP="$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')"
+    if [ -z "$LAN_IP" ]; then
+      LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    fi
+    if [ -n "$LAN_IP" ]; then
+      upsert_env HOLAI_LAN_URL "http://$LAN_IP:$HOLO_PORT"
+      say "LAN address detected: $LAN_IP (HOLAI_LAN_URL — devices push their readings to it)."
+    else
+      say "No LAN address detected — set HOLAI_LAN_URL in .env for device pushes."
+    fi
+  fi
 
   stack_up
 

@@ -1,10 +1,16 @@
-# holai climate sensor — ESP32 + DHT22/AM2302 on GPIO4
+﻿# holai climate sensor — ESP32 + DHT22/AM2302 on GPIO4
 #
-# Temperature + humidity node for the room profiles in holai (automation
-# triggers, dashboard tiles). Reports to the HA-connected API automatically.
+# Temperature + humidity node that PUSHES its readings to holai over HTTP
+# every 60 s: the assistant answers questions from them (room profiles,
+# automation triggers). No third-party server involved.
 #
 # Wiring (AM2302 breakout): VCC -> 3V3, DATA -> GPIO4 (4.7k pull-up to 3V3),
 #                           GND -> GND.
+#
+# secrets.yaml needs (the ESPHome page of holai shows the ingest token):
+#   wifi_ssid / wifi_password
+#   holai_core_url: "http://<core-ip>:8080/api/v1/plugins/esphome/telemetry"
+#   ingest_token: "<token from the ESPHome page>"
 substitutions:
   name: holai-climate
   friendly_name: holai climate sensor
@@ -18,10 +24,6 @@ esp32:
   framework:
     type: arduino
 
-api:
-  encryption:
-    key: !secret api_key
-
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
@@ -33,17 +35,38 @@ captive_portal:
 
 logger:
 
+http_request:
+
 sensor:
   - platform: dht
     pin: GPIO4
     model: AM2302
     temperature:
       name: "${friendly_name} temperature"
+      id: dht_temp
     humidity:
       name: "${friendly_name} humidity"
+      id: dht_hum
     update_interval: 60s
 
 text_sensor:
   - platform: wifi_info
     ip_address:
       name: "${friendly_name} IP"
+
+interval:
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: 'return id(dht_temp).has_state() && id(dht_hum).has_state();'
+          then:
+            - http_request.post:
+                url: !secret holai_core_url
+                request_headers:
+                  Content-Type: "application/json"
+                  X-Ingest-Token: !secret ingest_token
+                body: !lambda |-
+                  return str_sprintf(
+                    "{\"device\":\"${name}\",\"temperatureC\":%.1f,\"humidityPercent\":%.0f}",
+                    id(dht_temp).state, id(dht_hum).state);

@@ -559,9 +559,12 @@ function Invoke-Setup {
   if ($Enable -contains 'esphome') {
     ''
     Say 'ESPHome: how should firmware compile?'
-    '  1) Local compile service (profile "flash", ~ +2 GB extra download)'
-    '  2) Web UI only - install through web.esphome.io (recommended, nothing extra)'
-    $how = Ask 'Choice' '2'
+    '  1) Local compile service (profile "flash", ~ +2 GB extra download) - RECOMMENDED:'
+    '     it compiles the plugin YAML configs for direct browser flashing'
+    '  2) Web UI only - web.esphome.io cannot compile the YAML configs,'
+    '     it only flashes ready-made .bin files from an external ESPHome dashboard'
+    $how = Ask 'Choice' '1'
+    if ($how -eq '2') { Say 'Without the builder the "Compile & flash" button stays disabled.' }
     if ($how -eq '1') { $Profiles += 'flash' }
   }
   if ($Enable -contains 'cameras') {
@@ -620,6 +623,29 @@ function Invoke-Setup {
     "PORT=$HoloPort`nJWT_SECRET=$jwt`nPIPER_VOICES=$PiperVoices`nWHISPER_MODEL=$WhisperModel`nCOMPOSE_PROJECT_NAME=$projName" | Set-Content -Path $envPath -Encoding ascii
   }
   Say '.env written.'
+
+  # the esphome plugin needs the host's LAN address for device pushes — the
+  # core runs in Docker and cannot see it; detect the primary LAN IP here
+  if ($Enable -contains 'esphome') {
+    $lanIp = $null
+    try {
+      $nic = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4Address.IPAddress -notmatch '^(127\.|169\.254\.|192\.168\.56\.)' } | Select-Object -First 1
+      if ($nic) { $lanIp = $nic.IPv4Address.IPAddress }
+    } catch {}
+    if (-not $lanIp) {
+      try { $lanIp = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.|192\.168\.56\.)' } | Select-Object -First 1).IPAddress } catch {}
+    }
+    if ($lanIp) {
+      Say "LAN address detected: $lanIp (HOLAI_LAN_URL — devices push their readings to it)."
+      $text = Get-Content $envPath -Raw
+      $lanUrl = "http://$lanIp`:$HoloPort"
+      if ($text -match '(?m)^HOLAI_LAN_URL=') { $text = [regex]::Replace($text, '(?m)^HOLAI_LAN_URL=.*$', "HOLAI_LAN_URL=$lanUrl") }
+      else { $text = $text.TrimEnd() + "`nHOLAI_LAN_URL=$lanUrl`n" }
+      Set-Content -Path $envPath -Value $text -NoNewline
+    } else {
+      Say 'No LAN address detected - set HOLAI_LAN_URL in .env so devices can push their readings.'
+    }
+  }
 
   # GPU wiring: STT image + the compose GPU override when the
   # user accepted the GPU mode.

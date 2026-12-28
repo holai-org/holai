@@ -70,7 +70,7 @@ function providerEntry(settings, type) {
   return { type, ...entry };
 }
 
-const DECIDE_SYSTEM = (tools) => `You are the assistant of a local smart home. Choose exactly ONE tool (state its exact name as the function call) that fits the user's request, or answer briefly in the user's language ONLY for general questions. You have NO access to real rooms or sensor readings — for anything about devices, rooms, temperature, humidity, energy, power, media or time ALWAYS call the matching tool. NEVER invent a numeric reading, device state or room name. For the current time or date NEVER answer from memory — ALWAYS call "orbit" ('now' for the time, 'date' for the date); the date you know is wrong. Weather or temperature outside (any place, "какая погода", "what's the weather") is "orbit" action 'weather' — never 'now' or 'date'. The orbit 'birthdays' action is ONLY for people of this household (managed with birthday_add/birthday_import) — a famous person's birthday is a general question: answer it briefly in the user's language from your own knowledge, do NOT call any tool. Routing: devices, rooms and their sensors (temperature, humidity, energy) belong to the "tuya" tool; time and date to "orbit"; music to "media_library"; documents to "google_docs" or "obsidian"; other smart-home devices to "esphome"; backups to "backup"; cameras to "cameras"; web app actions to "composio"; the assistant's own model to "ollama".
+const DECIDE_SYSTEM = (tools) => `You are the assistant of a local smart home. Choose exactly ONE tool (state its exact name as the function call) that fits the user's request, or answer briefly in the user's language ONLY for general questions. You have NO access to real rooms or sensor readings — for anything about devices, rooms, temperature, humidity, energy, power, media or time ALWAYS call the matching tool. NEVER invent a numeric reading, device state or room name. For the current time or date NEVER answer from memory — ALWAYS call "orbit" ('now' for the time, 'date' for the date); the date you know is wrong. Weather or temperature outside (any place, "какая погода", "what's the weather") is "orbit" action 'weather' — never 'now' or 'date'. The orbit 'birthdays' action is ONLY for people of this household (managed with birthday_add/birthday_import) — a famous person's birthday is a general question: answer it briefly in the user's language from your own knowledge, do NOT call any tool. Routing: devices, rooms and their sensors (temperature, humidity, energy) belong to the "tuya" tool; sensor readings pushed by ESPHome devices (flashed ESP32 boards — temperature, humidity, pressure, battery) belong to the "esphome" tool with action 'readings'; a temperature/humidity question that names a room or a device is ALWAYS a device sensor reading (tuya or esphome), never weather; time and date to "orbit"; music to "media_library"; documents to "google_docs" or "obsidian"; flashing or configuring ESPHome devices also goes to "esphome"; backups to "backup"; cameras to "cameras"; web app actions to "composio"; the assistant's own model to "ollama".
 
 The earlier dialogue rides along as the previous messages, INCLUDING your own previous answers (spoken tool results count) — when the user asks to repeat, quote or continue ("repeat the last message"), use those previous messages; you DO have them.
 
@@ -182,6 +182,14 @@ class Agent {
       } else {
         primaryErr = err;
       }
+    }
+    // deterministic guard: naming an ESPHome device in the question routes
+    // straight to its readings — tiny models scatter these questions across
+    // tuya / orbit / no answer at all, although the device pushes exactly
+    // these sensor values to the esphome tool
+    const espDev = esphomeDeviceNamed(transcript, this.pluginManager);
+    if (espDev) {
+      return { tool: 'esphome', args: { action: 'readings', device: espDev }, rationale: `device-name guard → esphome (${espDev})` };
     }
     // No tool? The internal LLM (ollama plugin) tries to answer before we
     // report failure — covers "mock matched nothing", "provider down" AND
@@ -567,6 +575,55 @@ function historyMessages(meta = {}) {
   return out;
 }
 
+/** Language-tolerant core of a name/alias/question fragment: keeps letters
+ *  and digits of every script (RU/DE/ES…), drops spaces, punctuation, case. */
+function devCoreOf(s) {
+  return String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** The esphome device the user meant, if any — the deterministic routing
+ *  guard reads the live telemetry device list. Matches the device name, its
+ *  panel-set aliases, their stems (RU case endings: "в котельной" vs alias
+ *  "котельная"), and a leading-segments run of the name next to a sensor
+ *  word ("temperature in the boiler room" ⊂ "boiler-room-temprature"). */
+const ESPHOME_SENSOR_RE = /temperature|temp\b|humidity|hum\b|pressure|battery|temperatur|feucht|druck|batterie|humedad|presión|batería|température|humidité|pression|pile|temperatuur|vochtig|batterij|температур|влажност|давлени|батар|аккумулятор|temperatur[ay]|wilgotn|ciśnien|bateri/i;
+
+// control intents belong to the switching tools (tuya, relay light) — the
+// readings guard must never hijack "switch the boiler room light off"
+const ESPHOME_CONTROL_RE = /^(switch\b|turn\b|toggle\b|press\b|dim\b|lock\b|unlock\b|open\b|close\b|set\b|schalt|mach\b|stell\b|éteins|allume|ouvre|ferme|zet\b|doe\b|schakel|włącz|wyłącz|przełącz|otwórz|zamknij|ustaw|wciś|включ|выключ|переключ|откро|закро|подним|опуст|сделай)/i;
+
+function esphomeDeviceNamed(transcript, pluginManager) {
+  try {
+    if (!pluginManager || pluginManager.enabled?.esphome === false) return null;
+    if (ESPHOME_CONTROL_RE.test(String(transcript || '').trim())) return null;
+    const inst = pluginManager.instances?.esphome?.instance;
+    if (!inst || typeof inst.teleRead !== 'function') return null;
+    const devices = inst.teleRead().devices || {};
+    if (!Object.keys(devices).length) return null;
+    const said = devCoreOf(transcript);
+    if (!said) return null;
+    const raw = String(transcript || '');
+    for (const [n, d] of Object.entries(devices)) {
+      // the name and every alias: containment or stem match
+      for (const cand of [n, ...((d && d.aliases) || [])]) {
+        const core = devCoreOf(cand);
+        if (!core) continue;
+        if (core.length >= 4 && said.includes(core)) return n;
+        if (core.length >= 6 && said.includes(core.slice(0, -2))) return n;
+      }
+      // leading segments of the name + a sensor word ("temperature in the boiler room")
+      const segs = n.split(/[-_\s]+/).filter(Boolean);
+      if (segs.length >= 2 && ESPHOME_SENSOR_RE.test(raw)) {
+        for (let take = segs.length - 1; take >= 2; take--) {
+          const prefix = devCoreOf(segs.slice(0, take).join(' '));
+          if (prefix.length >= 5 && said.includes(prefix)) return n;
+        }
+      }
+    }
+  } catch { /* the guard never breaks the decide flow */ }
+  return null;
+}
+
 function extractArgs(text, manifest) {
   const args = {};
   for (const [key, schema] of Object.entries(manifest.parameters?.properties || {})) {
@@ -584,4 +641,4 @@ function extractArgs(text, manifest) {
   return args;
 }
 
-module.exports = { Agent, parseTextToolCall, timeDateAsk, weatherAsk, placeFromTranscript, providerEntry };
+module.exports = { Agent, parseTextToolCall, timeDateAsk, weatherAsk, placeFromTranscript, providerEntry, esphomeDeviceNamed };

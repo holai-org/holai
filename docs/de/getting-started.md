@@ -34,11 +34,12 @@ Das Skript fragt ab:
    listet, was in fester Reihenfolge installiert werden kann (1 esphome,
    2 google_docs, 3 cameras) und aktiviert die gewählten (Sequenzauswahl wie
    `1 2`).
-6. **ESPHome-Kompilieren** — wird nur gefragt, wenn esphome ausgewählt wurde;
-   der Standard ist das Web-UI (Flashen über web.esphome.io, nichts
-   zusätzlich heruntergeladen), der lokale Compile-Dienst (~+2 GB, Compose-
-   Profil `flash`) ist explizit opt-in. Wurde cameras gewählt, wird das
-   Profil `cameras` auf dieselbe Weise angeboten.
+6. **ESPHome-Kompilieren** — wird nur gefragt, wenn esphome ausgewählt
+   wurde; der lokale Compile-Dienst (~+2 GB, Compose-Profil `flash`) ist
+   die empfohlene Wahl — er kompiliert die YAML-Konfigurationen des Plugins
+   für das direkte Flashen im Browser. Ohne ihn kann web.esphome.io nur
+   fertige .bin-Dateien flashen (YAML kompiliert er nicht). Wurde cameras
+   gewählt, wird das Profil `cameras` auf dieselbe Weise angeboten.
 7. **Admin-Passwort** — ein starkes generieren (Standard), `admin/admin`
    behalten oder eines eingeben.
 
@@ -148,7 +149,9 @@ einstellen lassen:
 | `STT_DETECT_LANGUAGE` | `false` deaktiviert die automatische Spracherkennung pro Aufnahme |
 | `NPM_REGISTRY` | npm-Registry-Spiegel für den Marketplace |
 | `TOOL_TIMEOUT_MS` | Timeout für Tool-Ausführungen |
+| `JWT_TTL` | Lebensdauer des Sitzungs-Tokens fur Dashboard/App (`7d` Default in compose, `12h` bare-metal) |
 | `ESPHOME_CMD` | Befehl einer lokalen esphome-CLI (oder das Profil `flash` starten — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | LAN-Adresse dieses Hosts (der Installer erkennt sie, z. B. `http://192.168.1.218:8080`) — dorthin schicken die Geräte ihre Messwerte |
 
 ## Wo liegen meine Daten?
 

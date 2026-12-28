@@ -35,10 +35,12 @@ Het script vraagt:
    (1 esphome, 2 google_docs, 3 cameras) en schakelt de gekozen in
    (sequentie-selectie zoals `1 2`).
 6. **ESPHome-compileren** — wordt alleen gevraagd wanneer esphome is
-   gekozen; standaard is de web-UI (flashen via web.esphome.io, er wordt
-   niets extra gedownload), de lokale compileservice (~+2 GB, compose
-   `flash`-profiel) moet expliciet worden aangezet. Wanneer cameras is
-   gekozen wordt het `cameras`-profiel op dezelfde manier aangeboden.
+   gekozen; de lokale compileservice (~+2 GB, compose `flash`-profiel) is
+   de aanbevolen keuze — hij compileert de YAML-configuraties van de plugin
+   voor direct flashen in de browser. Zonder hem kan web.esphome.io alleen
+   kant-en-klare .bin-bestanden flashen (YAML compileert hij niet). Wanneer
+   cameras is gekozen wordt het `cameras`-profiel op dezelfde manier
+   aangeboden.
 7. **Admin-wachtwoord** — genereer een sterk (standaard), behoud
    `admin/admin`, of typ er zelf een.
 
@@ -148,7 +150,9 @@ Nuttige env-variabelen, verder af te tunen via `docker-compose.yml`-mappings:
 | `STT_DETECT_LANGUAGE` | `false` schakelt het per-opname auto-detecteren van de taal uit |
 | `NPM_REGISTRY` | npm-registry-mirror voor de marketplace |
 | `TOOL_TIMEOUT_MS` | timeout van de tool-uitvoering |
+| `JWT_TTL` | levensduur van het sessietoken voor dashboard/app (`7d` default in compose, `12h` zonder docker) |
 | `ESPHOME_CMD` | commando van een lokaal geïnstalleerde esphome CLI (of start het `flash`-profiel — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | LAN-adres van deze host (het installatieprogramma detecteert het, bijv. `http://192.168.1.218:8080`) — hierheen sturen de apparaten hun metingen |
 
 ## Waar staat mijn data?
 

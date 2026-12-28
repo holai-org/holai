@@ -35,11 +35,12 @@ El script pregunta por:
    lista lo que se puede instalar en un orden fijo (1 esphome, 2
    google_docs, 3 cameras) y activa los elegidos (selección por secuencia
    como `1 2`).
-6. **Compilación de ESPHome** — se pregunta solo si se eligió esphome; la
-   opción por defecto es la interfaz web (flasheo mediante web.esphome.io,
-   no se descarga nada extra), y el servicio de compilación local
-   (~+2 GB, perfil `flash` de compose) se activa de forma explícita. Si se
-   selecciona cameras, se ofrece el perfil `cameras` de la misma manera.
+6. **Compilación de ESPHome** — se pregunta solo si se eligió esphome; el
+   servicio de compilación local (~+2 GB, perfil `flash` de compose) es la
+   opción recomendada — compila las configs YAML del plugin para el flasheo
+   directo desde el navegador. Sin él, web.esphome.io solo puede flashear
+   archivos .bin listos (no compila el YAML). Si se selecciona cameras, se
+   ofrece el perfil `cameras` de la misma manera.
 7. **Contraseña de administración** — generar una fuerte (por defecto),
    conservar `admin/admin` o escribir una.
 
@@ -147,7 +148,9 @@ Variables de entorno útiles, ajustables además mediante mapeos de
 | `STT_DETECT_LANGUAGE` | `false` desactiva la autodetección de idioma por grabación |
 | `NPM_REGISTRY` | espejo del registro npm para el marketplace |
 | `TOOL_TIMEOUT_MS` | timeout de ejecución de los tools |
+| `JWT_TTL` | vida del token de sesion del dashboard/app (`7d` por defecto en compose, `12h` sin docker) |
 | `ESPHOME_CMD` | comando de un CLI esphome local (o arranca el perfil `flash` — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | dirección LAN de este host (el instalador la detecta, p. ej. `http://192.168.1.218:8080`) — a ella envían los dispositivos sus lecturas |
 
 ## ¿Dónde están mis datos?
 

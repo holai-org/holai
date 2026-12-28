@@ -33,11 +33,12 @@ Le script demande :
 5. **Plugins préconstruits** — tous désactivés par défaut ; le script
    liste ce qui est installable dans un ordre fixe (1 esphome, 2
    google_docs, 3 cameras) et active ceux choisis (séquence comme `1 2`).
-6. **Compilation ESPHome** — demandé seulement si esphome a été choisi ;
-   par défaut c'est l'UI web (flash via web.esphome.io, rien de plus à
-   télécharger), le service local de compilation (~+2 Go, profil compose
-   `flash`) est explicitement opté. Quand cameras est choisi, le profil
-   `cameras` est proposé de la même façon.
+6. **Compilation ESPHome** — demandée seulement si esphome a été choisi ;
+   le service local de compilation (~+2 Go, profil compose `flash`) est le
+   choix recommandé — il compile les configs YAML du plugin pour le flash
+   direct depuis le navigateur. Sans lui, web.esphome.io ne peut flasher
+   que des fichiers .bin prêts (elle ne compile pas le YAML). Quand cameras
+   est choisi, le profil `cameras` est proposé de la même façon.
 7. **Mot de passe admin** — en générer un solide (par défaut), garder
    `admin/admin`, ou en taper un.
 
@@ -151,7 +152,9 @@ Variables d'env utiles réglables en plus via les mappings de
 | `STT_DETECT_LANGUAGE` | `false` désactive la détection automatique de langue par enregistrement |
 | `NPM_REGISTRY` | miroir du registre npm pour la marketplace |
 | `TOOL_TIMEOUT_MS` | timeout d'exécution d'un tool |
+| `JWT_TTL` | duree du token de session du dashboard/app (`7d` par defaut en compose, `12h` sans docker) |
 | `ESPHOME_CMD` | commande d'un CLI esphome local (ou démarrez le profil `flash` — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | adresse LAN de cet hôte (l'installateur la détecte, p. ex. `http://192.168.1.218:8080`) — c'est là que les appareils envoient leurs relevés |
 
 ## Où sont mes données ?
 

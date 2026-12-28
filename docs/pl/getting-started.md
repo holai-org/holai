@@ -22,7 +22,12 @@ Skrypt pyta o:
 3. **Modele głosowe** — które głosy Piper mają być dostępne w instancji (multi-select z numerowanej listy presetów; domyślnie angielski) → `PIPER_VOICES` w `.env`.
 4. **Rozpoznawanie mowy** — rozmiar modelu faster-whisper (od tiny do medium) → `WHISPER_MODEL`.
 5. **Gotowe pluginy** — domyślnie wszystkie wyłączone; skrypt listuje, co można zainstalować, w stałej kolejności (esphome, google_docs, cameras) i włącza wybrane (wybór sekwencją, np. `1 2`).
-6. **Kompilacja ESPHome** — pytane tylko, gdy wybrano esphome; domyślnie web UI (flashowanie przez web.esphome.io, nic dodatkowego nie jest pobierane), lokalna usługa kompilacji (~+2 GB, profil compose `flash`) sama się nie uruchamia i wymaga wyraźnego zezwolenia. Gdy wybrano camery, propozycja profilu `cameras` następuje w ten sam sposób.
+6. **Kompilacja ESPHome** — pytana tylko, gdy wybrano esphome; lokalna
+   usługa kompilacji (~+2 GB, profil compose `flash`) to zalecany wybór —
+   kompiluje konfiguracje YAML pluginu do bezpośredniego flashowania z
+   przeglądarki. Bez niej web.esphome.io flashuje tylko gotowe pliki .bin
+   (nie kompiluje YAML). Gdy wybrano camery, profil `cameras` jest
+   proponowany w ten sam sposób.
 7. **Hasło administratora** — wygeneruj silne (domyślne), zachowaj `admin/admin` albo wpisz własne.
 
 Następnie skrypt zapisuje `.env` (`JWT_SECRET` losowe, `PORT`, `PIPER_VOICES`, `WHISPER_MODEL`), wykonuje `docker compose up -d --build` (+ wybrane profile), czeka, aż rdzeń odpowie, stosuje wybór pluginów i hasło, a na końcu wypisuje — i otwiera — URI panelu administratora `http://localhost:<port>/admin`.
@@ -81,7 +86,9 @@ Dodatkowe zmienne środowiskowe dostrajalne przez mapowania w `docker-compose.ym
 | `STT_DETECT_LANGUAGE` | `false` wyłącza automatyczne wykrywanie języka per nagranie |
 | `NPM_REGISTRY` | mirror rejestru npm dla marketplace |
 | `TOOL_TIMEOUT_MS` | limit czasu wykonania narzędzia |
+| `JWT_TTL` | czas zycia tokenu sesji dashboardu/aplikacji (`7d` domyslnie w compose, `12h` bez docker) |
 | `ESPHOME_CMD` | polecenie lokalnego CLI esphome (albo uruchom profil `flash` — [plugins/esphome.md](plugins/esphome.md)) |
+| `HOLAI_LAN_URL` | adres LAN tego hosta (instalator wykrywa go sam, np. `http://192.168.1.218:8080`) — tam urządzenia przesyłają swoje odczyty |
 
 ## Gdzie są moje dane?
 
